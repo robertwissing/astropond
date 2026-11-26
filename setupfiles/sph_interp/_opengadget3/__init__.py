@@ -1,6 +1,6 @@
 """OpenGadget3 glue for the sph_interp library.
 
-OpenGadget3 (MAGNETICUM/Hydro-OpenGadget3) is a Gadget-family TreeSPH + SPMHD
+OpenGadget3 (AstroCodes/OpenGadget3) is a Gadget-family TreeSPH + SPMHD
 particle code, so the IC is a 1:1 copy of the SPH particles -- the SAME GADGET
 type-0 HDF5 (ICFormat 3) that the AREPO/GIZMO export writer
 (`sph_interp.export.particles_to_arepo`) already produces (Coordinates,

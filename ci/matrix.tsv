@@ -1,0 +1,20 @@
+# CI test matrix: one row per (test, case) the CI runs; ci/matrix.py reads it.
+# Columns (tab-separated, "-" = empty):
+#   id       unique row key (artifact and job names)
+#   test     runtest.sh <nameofsimulation>
+#   nsmooth nres distrib   runtest.sh positionals (distrib 2 = glass)
+#   regtol   analysis --reg-tol against the blessed reference
+#   tier     core (every push) or full (nightly only; core rows run there too)
+#   flags    runtest.sh -a..-k flags, forwarded to the analysis as well
+#   skip     codes (CODE_LABEL, comma-separated) the gate admits but CI skips
+#   extra    runtest.sh [extra] positional, forwarded only to the run
+# Which codes run a row comes from `RUNTEST_GATE_ONLY=1 runtest.sh`.
+id	test	nsmooth	nres	distrib	regtol	tier	flags	skip	extra
+sedov	sedov	64	32	2	1e-1	core	-	-	-
+noh	noh	64	32	2	1e-1	core	-	-	-
+gresho	gresho	64	32	2	1e-1	core	-	RAMSES	-
+kh	kh	64	32	2	1e-1	core	-	RAMSES	-
+shocktube-a1	shocktube	64	32	2	1e-1	core	-a 1	RAMSES	-
+orzag-a1	orzag	64	32	2	1e-1	core	-a 1	-	-
+alfven	alfven	64	32	2	1e-1	core	-	RAMSES	-
+evrard	evrard	64	32	2	1e-1	core	-	-	-

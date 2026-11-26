@@ -4,12 +4,12 @@
 # another tree.
 codes_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codes"
 # Gasoline and ChaNGa are compiled per test from a SOURCE tree by their build
-# adapter. Empty = the public tree codes/<code>/<code>-public, the default set in
-# codes/<code>/build_config.sh. Fill in a path to build another tree, e.g. a
-# private branch; that also selects codes/<code>/build_config_private.sh unless
-# <CODE>_BUILD_CONFIG names a config. <CODE>_BINARY pins a binary instead.
-export GASOLINE_DIR="${GASOLINE_DIR:-/mn/stornext/d17/extragalactic/personal/robertwi/Projects/ICGEN/sims/OPTKERNELSIMS/newtests/gasoline_claude/gasoline/}"
-export CHANGA_DIR="${CHANGA_DIR:-/mn/stornext/d17/extragalactic/personal/robertwi/Projects/ICGEN/sims/OPTKERNELSIMS/newtests/ChaNGA_claude/hpc_setup/CHANGA/changaMHDTP/}"
+# adapter. An empty value (GASOLINE_DIR= ./runtest.sh ...) = the public tree
+# codes/<code>/<code>-public with codes/<code>/build_config.sh. A path builds
+# that tree with codes/<code>/build_config_private.sh unless <CODE>_BUILD_CONFIG
+# names a config. <CODE>_BINARY pins a binary instead.
+export GASOLINE_DIR="${GASOLINE_DIR-/mn/stornext/d17/extragalactic/personal/robertwi/Projects/ICGEN/sims/OPTKERNELSIMS/newtests/gasoline_claude/gasoline/}"
+export CHANGA_DIR="${CHANGA_DIR-/mn/stornext/d17/extragalactic/personal/robertwi/Projects/ICGEN/sims/OPTKERNELSIMS/newtests/ChaNGA_claude/hpc_setup/CHANGA/changaMHDTP/}"
 export GASOLINE_BUILD_CONFIG="${GASOLINE_BUILD_CONFIG:-$codes_dir/gasoline/build_config${GASOLINE_DIR:+_private}.sh}"
 export CHANGA_BUILD_CONFIG="${CHANGA_BUILD_CONFIG:-$codes_dir/changa/build_config${CHANGA_DIR:+_private}.sh}"
 # The other codes: the directory their binary was built into.
@@ -288,6 +288,7 @@ source "$current_dir/relax.config"
 GLASSKNOBS="-n $GLASS_MAXITER -oi 0 --icr0 $GLASS_ICR0 --icrloop0 $GLASS_ICRLOOP0 --icr0rate $GLASS_ICR0RATE --icr0-stop $GLASS_ICR0_STOP --polish-iter $GLASS_POLISH_ITER --inter-iter $GLASS_INTER_ITER --kernel $SPH_KERNEL --sigma $GLASS_SIGMA --sigma-f $GLASS_SIGMA_F --gradient $GLASS_GRADIENT --neighbours $GLASS_NEIGHBOURS --rhopow $GLASS_RHOPOW"
 [ "$GLASS_KERNEL_MATCH" = 1 ] && GLASSKNOBS="$GLASSKNOBS --kernel-match"
 [ "$GLASS_PLOTS" = 1 ] && GLASSKNOBS="$GLASSKNOBS --plot --history-plot"
+[ "$GLASS_REQUIRE_CONVERGED" = 1 ] && GLASSKNOBS="$GLASSKNOBS --require-converged"
 [ "$(fmt "$GLASS_ISPH_BOUNDTERM")" = 2 ] || GLASSKNOBS="$GLASSKNOBS --isph-boundterm $GLASS_ISPH_BOUNDTERM"
 [ "$GLASS_GRADH" = 1 ] && GLASSKNOBS="$GLASSKNOBS --gradh"
 [ "$GLASS_TARGET_SHAPE" = 1 ] && GLASSKNOBS="$GLASSKNOBS --target-shape-errp $GLASS_SHAPE_ERRP"
@@ -2107,6 +2108,9 @@ else
     exit 1
 fi
 
+# RUNTEST_IC_ONLY=1 builds the pre-IC, glass and IC, then stops. The IC does not
+# depend on the code, so the code gate and the build are skipped.
+if [ "${RUNTEST_IC_ONLY:-0}" != 1 ]; then
 # Code name and binary/launcher selection based on the 4th argument
 # Code selection is a table lookup: name, build directory, default binary. A
 # managed code's build adapter replaces both below -- and a code with physics
@@ -2143,6 +2147,18 @@ case "$(physics_value eos "$RUNPHYSICS")" in
     *) echo "Internal error: setup_$testsim asked for an unknown eos in RUNPHYSICS=\"$RUNPHYSICS\"."; exit 1 ;;
 esac
 echo "Requirements: $testsim -> RUNPHYSICS=\"$RUNPHYSICS\" ($codename)"
+# RUNTEST_GATE_ONLY=1 answers "can this code run this test" and stops, without
+# building anything: exit 0 = yes, 1 = no. A managed code's build config is
+# asked too, since it may support less than the code's SUPPORT row.
+if [ "${RUNTEST_GATE_ONLY:-0}" = 1 ]; then
+    if [ -n "${CODE_BUILD_ADAPTER[$4]:-}" ] &&
+       ! bash "${CODE_BUILD_ADAPTER[$4]}" supports --physics "$RUNPHYSICS" >/dev/null; then
+        echo "Gate: the ${CODE_LABEL[$4]} build config does not support RUNPHYSICS=\"$RUNPHYSICS\"."
+        exit 1
+    fi
+    echo "Gate: $codename can run $testsim."
+    exit 0
+fi
 
 # Managed compilation is selected only after the end-to-end wiring gate has
 # passed, but before ICs or run directories are created. Each adapter owns the
@@ -2313,6 +2329,7 @@ PY
         echo "$managed_label build alias: $managed_build_alias ($managed_alias_mapping)"
     fi
 fi
+fi  # RUNTEST_IC_ONLY
 
 # All codes 0-9 are wired: 0 Gasoline, 1 ChaNGa, 2 SPH-EXA, 3 AREPO, 4 RAMSES
 # (cubic, hydro+MHD), 5 GIZMO, 6 Phantom, 7 Athena++ (cubic, hydro+MHD,
@@ -2424,7 +2441,7 @@ mkdir initruns
 	    fi
 	    force_args=(--force-table "$FORCETABLE")
 	fi
-	relaxglass=(env PYTHONPATH="${glassgenpydir}" python -m glassgen.cli -o "$glassfile" -I datafiles/$prefile.00000 -s $1 $GLASSKNOBS "${glass_boundary_args[@]}" $GLASSMODE "${generated_density_args[@]}" "${force_args[@]}")
+	relaxglass=(env PYTHONPATH="${glassgenpydir}" python -m glassgen.cli -o "$glassfile" -I datafiles/$prefile.00000 -s $1 $GLASSKNOBS --summary-json "${glassfile}_summary.json" "${glass_boundary_args[@]}" $GLASSMODE "${generated_density_args[@]}" "${force_args[@]}")
 	echo "${relaxglass[@]}"
 	"${relaxglass[@]}"
 	if [ $? -ne 0 ]; then
@@ -2463,7 +2480,7 @@ mkdir initruns
     else
 	env PYTHONPATH="${glassgenpydir}" python ${analysisdir}/IC_glasspatch.py pre "$prefile" "$glassfile" || exit 1
 	for part in inner outer; do
-	    env PYTHONPATH="${glassgenpydir}" python -m glassgen.cli -o "${glassfile}_$part" -I "${glassfile}_$part.pre" -s $1 $GLASSKNOBS --box $(<"${glassfile}_$part.box") || exit 1
+	    env PYTHONPATH="${glassgenpydir}" python -m glassgen.cli -o "${glassfile}_$part" -I "${glassfile}_$part.pre" -s $1 $GLASSKNOBS --summary-json "${glassfile}_${part}_summary.json" --box $(<"${glassfile}_$part.box") || exit 1
 	done
 	env PYTHONPATH="${glassgenpydir}" python ${analysisdir}/IC_glasspatch.py paste "$prefile" "$glassfile" || exit 1
     fi
@@ -2472,6 +2489,11 @@ mkdir initruns
     else
     python ${analysisdir}/IC_createsetup.py $testsim $2 $vm "${glassfile}_IC" ${ICfile} $EXTRACONDIC || exit 1
     fi
+    fi
+    if [ "${RUNTEST_IC_ONLY:-0}" = 1 ]; then
+        [ -f "datafiles/$ICfile.00000" ] || { echo "Error: IC datafiles/$ICfile.00000 was not written."; exit 1; }
+        echo "IC-only: datafiles/$ICfile.00000"
+        exit 0
     fi
     mkdir $runname
     if [ -n "$managed_adapter" ]; then
@@ -2564,11 +2586,23 @@ binary=$managed_binary"
 
     echo "${runline[@]}"
     "${runline[@]}"
+    run_status=$?
 
     if [ -n "${CODE_RUN_ADAPTER[$4]:-}" ]; then
         bash "${CODE_RUN_ADAPTER[$4]}" collect --run-desc "$rundesc" ||
             { echo "Error: ${CODE_SLUG[$4]} adapter failed to collect the output."; exit 1; }
     fi
+
+    # A run succeeded when the code exited 0 and wrote a snapshot past the IC.
+    [ "$run_status" -eq 0 ] || { echo "Error: the run exited with status $run_status."; exit 1; }
+    run_snapshot=""
+    for snap in "$runname/$runname".[0-9]*; do
+        snap_step="${snap##*.}"
+        if [[ "$snap_step" =~ ^[0-9]+$ ]] && [ "$((10#$snap_step))" -gt 0 ]; then
+            run_snapshot="$snap"; break
+        fi
+    done
+    [ -n "$run_snapshot" ] || { echo "Error: the run wrote no snapshot after the IC in $runname/."; exit 1; }
 
 
 ## Reference (regression baseline): -r saves the analysis result of this run as

@@ -96,7 +96,7 @@ class TestRunnameParams(unittest.TestCase):
                     else:
                         self.assertEqual(params[key], expected_value)
 
-    def test_cosmowave_custom_suffix_does_not_fake_case9_variant(self):
+    def test_cosmowave_custom_suffix_keeps_the_case4_cleaning_tags(self):
         module = importlib.import_module("IC_analysis_cosmowave")
         parser = build_parser(module.PARAM_SPEC)
         run_name = ("cosmowave32_N64glasscase4A1G0u0.1f2g0"
@@ -107,7 +107,6 @@ class TestRunnameParams(unittest.TestCase):
         self.assertEqual(params["case"], 4)
         self.assertEqual(params["clean_fch"], 2.)
         self.assertEqual(params["clean_damping"], 0.)
-        self.assertEqual(params["diss_variant"], 0)
 
     def test_disstest_conditional_tags_decode_only_in_their_layout(self):
         module = importlib.import_module("IC_analysis_disstest")

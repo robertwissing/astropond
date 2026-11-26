@@ -37,7 +37,7 @@ import readtipsy as tip
 
 from IC_analysis_framework import (
     Param, build_parser, params_from_args,
-    reference_path_for, save_reference, find_reference, residuals, reg_nbins,
+    reference_path_for, save_reference, find_reference, residuals, regression_gate, reg_nbins,
     parse_resolution, select_at_time, binned_profile,
 )
 from IC_analysis_general import (
@@ -621,10 +621,7 @@ def main():
                                 ref_table=rt)
         if w is not None:
             worst = w if worst is None else max(worst, w)
-    if args.reg_tol is not None and worst is not None and worst > args.reg_tol:
-        print(f"alfven: REGRESSION FAILED -- worst rms {worst:.4g} > tol "
-              f"{args.reg_tol:.4g}", file=sys.stderr)
-        sys.exit(2)
+    regression_gate("alfven", worst, args.reg_tol)
 
 
 if __name__ == "__main__":

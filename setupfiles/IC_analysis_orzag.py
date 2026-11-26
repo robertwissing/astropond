@@ -49,7 +49,7 @@ from IC_analysis_framework import (
     aux_magnitude, aux_divB_error, aux_component, thermal_pressure,
     magnetic_pressure,
     horizontal_cut, mhd_field_cut_quants,
-    reference_path_for, save_reference, find_reference, residuals,
+    reference_path_for, save_reference, find_reference, residuals, regression_gate,
     render_reference_path_for, reference_dir_for, resolve_reference_dir,
     copy_run_log, snapshot_times, missing_render_times,
     series_from_log_or_snapshots, find_files,
@@ -523,10 +523,7 @@ def main():
             w = compare_to_baseline(inp, args.reference, ref_table=ref_table)
             if w is not None:
                 worst = w if worst is None else max(worst, w)
-    if args.reg_tol is not None and worst is not None and worst > args.reg_tol:
-        print(f"orzag: REGRESSION FAILED -- worst rms {worst:.4g} > tol "
-              f"{args.reg_tol:.4g}", file=sys.stderr)
-        sys.exit(2)
+    regression_gate("orzag", worst, args.reg_tol)
 
 
 if __name__ == "__main__":

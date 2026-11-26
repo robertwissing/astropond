@@ -76,10 +76,48 @@ def write_glass_aux(out, pos, mass, h, rho, density, box, nsmooth, rhopow,
         aux['rho0h'] = target
     for label, x in aux.items():
         tip.writetipsyaux(np.asarray(x, float), label, f'{out}_IC')
-    print(f'wrote {out}_IC.{{{",".join(aux)}}}: median fres {np.median(fres):.2e}, '
-          f'funi {np.median(funi):.2e} (p99 {np.percentile(funi, 99):.2e}), '
-          f'pressure bump max|ln pPs| {np.abs(np.log(pPs / np.median(pPs))).max():.2e}',
+    stats = dict(fres_median=float(np.median(fres)),
+                 funi_median=float(np.median(funi)),
+                 funi_p99=float(np.percentile(funi, 99)),
+                 pbump=float(np.abs(np.log(pPs / np.median(pPs))).max()))
+    print(f'wrote {out}_IC.{{{",".join(aux)}}}: median fres {stats["fres_median"]:.2e}, '
+          f'funi {stats["funi_median"]:.2e} (p99 {stats["funi_p99"]:.2e}), '
+          f'pressure bump max|ln pPs| {stats["pbump"]:.2e}',
           flush=True)
+    return stats
+
+
+def finish_glass(args, res, err, aux_stats):
+    """Report the final glass: --summary-json writes its verdict and errors,
+    --require-converged exits 3 when the final relax did not converge. For the
+    progressive path res is the final level's relax, so the coarse and
+    cascade levels do not enter the verdict."""
+    summary = dict(out=args.out, n=int(len(res.pos)), converged=bool(res.converged),
+                   stop_reason=res.stop_reason, niter=int(res.niter),
+                   denserr_mean=float(err.mean()),
+                   denserr_p95=float(np.percentile(err, 95)),
+                   denserr_max=float(err.max()), **aux_stats)
+    def plain(v):
+        if isinstance(v, (bool, np.bool_)):
+            return bool(v)
+        if isinstance(v, (int, np.integer)):
+            return int(v)
+        if isinstance(v, (float, np.floating)):
+            return float(v)
+        return v
+    if res.levels:
+        final = res.levels[-1]
+        summary.update({k: plain(final[k]) for k in ('force_mean', 'force_p95', 'force_max')})
+        summary['levels'] = [{k: plain(v) for k, v in lv.items()} for lv in res.levels]
+    if args.summary_json:
+        import json
+        with open(args.summary_json, 'w') as f:
+            json.dump(summary, f, indent=1)
+        print(f'  wrote {args.summary_json}', flush=True)
+    if args.require_converged and not res.converged:
+        print(f'glass not converged: stop {res.stop_reason} after {res.niter} '
+              f'iterations', flush=True)
+        sys.exit(3)
 
 
 def write_denserr_plot(out, pos, mass, h, rho, density, box, nsmooth,
@@ -347,6 +385,15 @@ def main(argv=None):
                          'error, step icr0 vs iteration). For the progressive '
                          'path this is the FINAL stage; add --no-progressive '
                          'for the whole single-relax trajectory.')
+    ap.add_argument('--summary-json', dest='summary_json', default=None,
+                    metavar='PATH',
+                    help='write the final glass verdict (converged, stop '
+                         'reason, density/force errors, pressure bump, '
+                         'per-level stats) to PATH as JSON')
+    ap.add_argument('--require-converged', dest='require_converged',
+                    action='store_true',
+                    help='exit with status 3 when the final relax did not '
+                         'converge (the glass is still written)')
     grp = ap.add_mutually_exclusive_group(required=True)
     grp.add_argument('--param', help='gasoline .param file to take the box from')
     grp.add_argument('--box', nargs=3, type=float, metavar=('LX', 'LY', 'LZ'))
@@ -494,9 +541,9 @@ def main(argv=None):
         hdr[0] = nf
         hdr[2] = nf
         tip.writetipsy(g, dark, star, f'{args.out}_IC', hdr, time)
-        write_glass_aux(args.out, res.pos, mf, res.h, res.rho, density, box,
-                        args.nsmooth, args.rhopow, args.sigma_f,
-                        args.gradient, args.nsmoothmin, args.kernel)
+        aux_stats = write_glass_aux(args.out, res.pos, mf, res.h, res.rho, density, box,
+                                    args.nsmooth, args.rhopow, args.sigma_f,
+                                    args.gradient, args.nsmoothmin, args.kernel)
         err = np.abs(1.0 - res.rho /
                      _target_readout(density, res.pos, res.h))
         print(f'done (table build, count={args.count}): final N={nf}, '
@@ -516,6 +563,7 @@ def main(argv=None):
                          stop_reason=res.stop_reason,
                          levels=res.level_history)
             print(f'  wrote {args.out}_history.png', flush=True)
+        finish_glass(args, res, err, aux_stats)
         return
 
     def write_snapshot(path, pos_now, rho_now, h_now):
@@ -679,9 +727,9 @@ def main(argv=None):
         hdr[0] = nf
         hdr[2] = nf
         tip.writetipsy(g, dark, star, f'{args.out}_IC', hdr, time)
-        write_glass_aux(args.out, res.pos, mf, res.h, res.rho, density, box,
-                        args.nsmooth, args.rhopow, args.sigma_f,
-                        args.gradient, args.nsmoothmin, args.kernel)
+        aux_stats = write_glass_aux(args.out, res.pos, mf, res.h, res.rho, density, box,
+                                    args.nsmooth, args.rhopow, args.sigma_f,
+                                    args.gradient, args.nsmoothmin, args.kernel)
         err = np.abs(1.0 - res.rho /
                      _target_readout(density, res.pos, res.h))
         print(f'done (progressive -> nx_full={nx_full}): final N={nf}, '
@@ -700,6 +748,7 @@ def main(argv=None):
                          stop_reason=res.stop_reason,
                          levels=res.level_history)
             print(f'  wrote {args.out}_history.png', flush=True)
+        finish_glass(args, res, err, aux_stats)
         return
 
     callback = None
@@ -724,9 +773,9 @@ def main(argv=None):
                 verbose=True)
 
     write_snapshot(f'{args.out}_IC', res.pos, res.rho, res.h)
-    write_glass_aux(args.out, res.pos, mass, res.h, res.rho, density, box,
-                    args.nsmooth, args.rhopow, args.sigma_f,
-                    args.gradient, args.nsmoothmin, args.kernel)
+    aux_stats = write_glass_aux(args.out, res.pos, mass, res.h, res.rho, density, box,
+                                args.nsmooth, args.rhopow, args.sigma_f,
+                                args.gradient, args.nsmoothmin, args.kernel)
     err = np.abs(1.0 - res.rho /
                  _target_readout(density, res.pos, res.h))
     print(f'done: {res.niter} iterations, converged={res.converged}, '
@@ -743,6 +792,7 @@ def main(argv=None):
                      title=os.path.basename(args.out),
                      stop_reason=res.stop_reason)
         print(f'  wrote {args.out}_history.png', flush=True)
+    finish_glass(args, res, err, aux_stats)
 
 
 if __name__ == '__main__':

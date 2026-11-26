@@ -1,0 +1,25 @@
+# OpenGadget3 build settings for the hyades/stornext hosts: Intel oneAPI MPI
+# (mpicxx -> g++ backend) and the system GSL / GMP / HDF5 / FFTW under /usr.
+# build_opengadget3.sh copies this file into <src>/Build/; select it with
+#   export OPENGADGET3_SYSTYPE=stornext
+OPTIMIZE  = -std=c++17 -O2 -g -fopenmp -Wall -Wno-unknown-pragmas -Wno-unused-function -Wno-unused-variable -Wno-format-security
+
+CC        = mpicxx
+CXX       = mpicxx
+
+MPICHLIB  =
+MPICH_INCL=
+
+GSL_INCL  =
+GSL_LIBS  =
+
+GMP_INCL  =
+
+FFTW_INCL =
+FFTW_LIBS =
+
+# HDF5 (headers in /usr; legacy 1.6 API like the AREPO build)
+HDF5INCL  = -DH5_USE_16_API
+HDF5LIB   = -lhdf5 -lz
+HDF5_INCL = -DH5_USE_16_API
+HDF5_LIB  = -lhdf5 -lz

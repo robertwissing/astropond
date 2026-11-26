@@ -33,9 +33,24 @@ __pycache__/
 /utilities/polaris/POLARIS/
 /codes/arepo/AREPO/
 /codes/gizmo/gizmo/
+/codes/gasoline/gasoline-public/
+/codes/changa/changa-public/
+/codes/changa/utility/
+/codes/changa/charm/
+/codes/sphexa/sphexa/
+/codes/ramses/ramses/
+/codes/phantom/phantom/
+/codes/athena++/athena/
+/codes/pkdgrav3/pkdgrav3/
+/codes/opengadget3/opengadget3/
 
 # Local patches to public GIZMO (the FDM port); not part of the suite
 /codes/gizmo/patches/
 
 # Third-party build products
 /codes/arepo/Arepo*
+/codes/athena++/hdf5-build/
+/codes/athena++/hdf5-parallel/
+
+# CI script outputs (ci/run_glass.sh, check_*.py)
+/ci_out/

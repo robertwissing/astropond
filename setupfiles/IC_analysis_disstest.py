@@ -60,7 +60,7 @@ import numpy as np
 
 from IC_analysis_framework import (
     Param, build_parser, params_from_args,
-    reference_path_for, save_reference, find_reference, residuals,
+    reference_path_for, save_reference, find_reference, residuals, regression_gate,
 )
 from IC_analysis_general import (
     loaddata, find_files, try_aux, read_bfield,
@@ -626,11 +626,7 @@ def analyze_null(args, params, p, labels, parser):
             print(f"disstest[regression] {key:<10s} vs baseline: "
                   f"max|d|={mx:.4g}  rms={rms:.4g}")
 
-    if args.reg_tol is not None and reg_worst is not None \
-            and reg_worst > args.reg_tol:
-        print(f"disstest: REGRESSION FAILED -- worst rms {reg_worst:.4g} > tol "
-              f"{args.reg_tol:.4g}", file=sys.stderr)
-        sys.exit(2)
+    regression_gate("disstest", reg_worst, args.reg_tol)
     if args.theory_tol is not None and worst > args.theory_tol:
         print(f"disstest: NULL FAILED -- worst residual {worst:.4g} > tol "
               f"{args.theory_tol:.4g}", file=sys.stderr)

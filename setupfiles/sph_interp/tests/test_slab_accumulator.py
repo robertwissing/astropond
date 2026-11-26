@@ -57,13 +57,14 @@ def _open(n=8000, seed=1):
     return p, UniformGrid(lo=lo, hi=hi, npx=32)
 
 
-@pytest.fixture(autouse=True)
-def _fixed_threads():
-    """Bit-identity is claimed at a FIXED thread count: the reduction sums over
-    threads in index order, so changing nthreads changes summation order (as it
-    already does without slabbing)."""
+@pytest.fixture
+def one_thread():
+    """Bit-identity holds on ONE thread. With more, the threading layer decides
+    which particles land in which per-thread accumulator, so even two
+    unslabbed runs differ in the last bit. The periodic bit-identity tests use
+    1000 particles to keep the single-threaded deposits short."""
     old = numba.get_num_threads()
-    numba.set_num_threads(4)
+    numba.set_num_threads(1)
     yield
     numba.set_num_threads(old)
 
@@ -74,15 +75,15 @@ def _grids(p, names, **kw):
                            **kw) for G in GS}, g
 
 
-def test_periodic_slabbing_is_bit_identical():
-    res, _ = _grids(_periodic(), ['rho', 'q'])
+def test_periodic_slabbing_is_bit_identical(one_thread):
+    res, _ = _grids(_periodic(n=1000), ['rho', 'q'])
     for name in ('rho', 'q'):
         ref = np.asarray(res[1].data[name])
         for G in GS[1:]:
             np.testing.assert_array_equal(np.asarray(res[G].data[name]), ref)
 
 
-def test_open_slabbing_is_bit_identical():
+def test_open_slabbing_is_bit_identical(one_thread):
     p, g = _open()
     ref = None
     for G in GS:
@@ -94,10 +95,10 @@ def test_open_slabbing_is_bit_identical():
             np.testing.assert_array_equal(got, ref)
 
 
-def test_conservative_fields_are_bit_identical_too():
+def test_conservative_fields_are_bit_identical_too(one_thread):
     """Exercises the `_content_<name>` channel and the mass-weighted divisor,
     i.e. the num accumulator without the den one."""
-    p = _periodic()
+    p = _periodic(n=1000)
     res, _ = _grids(p, ['rho', 'q'], conservative_fields=True)
     for name in ('q', '_content_q', '_mass'):
         ref = np.asarray(res[1].data[name])

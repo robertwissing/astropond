@@ -3,7 +3,7 @@
 #
 #   ./interp_demo.sh [SNAPSHOT] [options]
 #   ./interp_demo.sh --help
-#   ./interp_demo.sh            # no args -> a default high-contrast snapshot
+#   ./interp_demo.sh            # no args -> the disk, merger and cosmo synthetic sets
 #
 # Renders particles | UniformGrid | AMRGrid | VoronoiGrid | Projection2D side by
 # side. Thin wrapper: puts setupfiles/ on PYTHONPATH and runs the Python demo.

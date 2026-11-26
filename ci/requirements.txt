@@ -1,0 +1,19 @@
+# Python packages for the CI jobs (Python 3.9, as on hyades). Pinned to the versions the
+# suite is developed against; numba 0.60 needs numpy < 2.1.
+numpy==1.26.4
+scipy==1.13.1
+matplotlib==3.8.3
+numba==0.60.0
+h5py==3.14.0
+requests
+pytest==8.4.2
+pyvoro==1.3.2
+multivoro==0.1.2
+# imported at module level by setupfiles (setQuantity, SPH_methods,
+# grid_interpolate, varpoly) and the analysis movie path
+pynbody==1.6.0.post0
+scikit-learn==1.6.1
+joblib==1.5.3
+numba-kdtree==0.6.0
+mpmath==1.3.0
+imageio==2.37.2

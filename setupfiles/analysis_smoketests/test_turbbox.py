@@ -75,7 +75,7 @@ class TestTurbboxSetup(unittest.TestCase):
     def test_invalid_inputs_are_rejected(self):
         for kwargs in (
                 {"mach": 0}, {"mach": float("nan")}, {"forcing": "mixed"},
-                {"mhd": 2}, {"B0": -1}, {"crossings": 0}):
+                {"mhd": 2}, {"field": "bogus"}, {"crossings": 0}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 self._create(**kwargs)
 
@@ -119,7 +119,7 @@ class TestTurbboxSpectra(unittest.TestCase):
 
     def test_runname_tags_decode(self):
         run = "turbbox32_N64glassM10compmhdB1e-5tc100seed17GASOLINE"
-        self.assertEqual(analysis._forcing_from_runname(run), "compressive")
+        self.assertEqual(analysis._forcing_from_runname(run), 0.0)
         self.assertEqual(analysis._mhd_from_runname(run), 1)
 
     def test_tricco_kinetic_weight_is_rho_to_one_half(self):
@@ -485,7 +485,7 @@ class TestTurbboxAnalysis(unittest.TestCase):
             spectrum, smetrics = analysis.spectra_figure(grid, True)
             figures.append(spectrum)
             statistics, pmetrics = analysis.statistics_figure(
-                grid, True, "solenoidal", achieved_mach=2.0)
+                grid, True, 1.0, achieved_mach=2.0)
             figures.append(statistics)
             self.assertTrue(np.isfinite(smetrics["compressive_mode_fraction"]))
             self.assertEqual(smetrics["mhd_kinetic_spectrum_field"],

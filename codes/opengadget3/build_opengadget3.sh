@@ -2,10 +2,11 @@
 # Build OpenGadget3 for the testsuite (code=9 in runtest.sh).
 #
 # DEPENDENCIES: MPI C/C++ compiler (mpicc/mpicxx), GSL, FFTW3 (for TreePM; not used
-#   by these box tests but linked), HDF5 (HAVE_HDF5). OpenGadget3 picks per-host
-#   compiler/lib paths from a SYSTYPE block: export SYSTYPE=<name> matching a block
-#   in the repo Makefile (or its systype include), OR run with SYSTYPE unset to use
-#   the repo "Default" block. Run get_opengadget3.sh first.
+#   by these box tests but linked), HDF5 (HAVE_HDF5). OpenGadget3 reads per-host
+#   compiler/lib paths from <src>/Build/Makefile.<SYSTYPE>. The Makefile.* files
+#   beside this script are copied there; the host is OPENGADGET3_SYSTYPE (e.g.
+#   stornext on hyades), else the checkout's Build/Makefile.systype, else
+#   "Default" (Debian/Ubuntu: mpiCC, serial HDF5). Run get_opengadget3.sh first.
 #
 # Built per physics config (like GIZMO): a hydro (TreeSPH) and an MHD (SPMHD) binary
 # so the suite can pick per test:
@@ -26,10 +27,17 @@ JOBS="${JOBS:-$(nproc)}"
 
 [ -d "$SRC" ] || { echo "FATAL: $SRC missing — run get_opengadget3.sh first"; exit 1; }
 
-if [ -z "${SYSTYPE:-}" ]; then
-    echo "NOTE: SYSTYPE unset — OpenGadget3 will use its 'Default' block. Set"
-    echo "      SYSTYPE=<host> (matching a Makefile block) if the default fails."
+for f in "$here"/Makefile.*; do
+    if [ -f "$f" ] && [ ! -e "$SRC/Build/${f##*/}" ]; then cp "$f" "$SRC/Build/"; fi
+done
+# The Makefile includes Build/Makefile.systype when SYSTYPE is unset, so the host
+# recorded there also applies to the adapter's on-demand (grav, aspect) builds.
+if [ -n "${OPENGADGET3_SYSTYPE:-}" ]; then
+    echo "SYSTYPE=$OPENGADGET3_SYSTYPE" > "$SRC/Build/Makefile.systype"
+elif [ ! -f "$SRC/Build/Makefile.systype" ]; then
+    echo "SYSTYPE=Default" > "$SRC/Build/Makefile.systype"
 fi
+unset SYSTYPE
 
 build_one () {  # <config-in-here> <exec>
     local cfg_src="$here/$1" exec="$2" cfg_dst="$SRC/$1"

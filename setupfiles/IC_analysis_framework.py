@@ -45,7 +45,7 @@ from IC_analysis_general import (
 from IC_analysis_reference import (
     REFERENCE_AUTO, reference_dir_for, reference_path_for, resolve_reference_dir,
     copy_run_log, save_reference, load_reference, find_reference,
-    _monotone_xy, residuals,
+    _monotone_xy, residuals, regression_gate,
 )
 # Field-map rendering lives in IC_analysis_render; re-export it here so
 # callers keep doing `from IC_analysis_framework import RenderSpec, ...`.
@@ -1247,10 +1247,7 @@ def run_cli(test, param_spec, analyze, analytic, metrics, description="",
 
     # CI gate: all plots/renders are produced first, then the exit code signals
     # pass/fail (worst residual L2 of the first input vs its blessed baseline).
-    if args.reg_tol is not None and worst_l2 is not None and worst_l2 > args.reg_tol:
-        print(f"[{test}] REGRESSION FAILED -- worst L2 {worst_l2:.4g} > tol "
-              f"{args.reg_tol:.4g}", file=sys.stderr)
-        sys.exit(2)
+    regression_gate(test, worst_l2, args.reg_tol)
 
 
 # --------------------------------------------------------------------------- #
@@ -1435,8 +1432,5 @@ def standalone_cli(test, param_spec, plot, reference_table=None, *,
                 ref_table=(args.ref_table if i == 0 else None))
             if w is not None:
                 worst = w if worst is None else max(worst, w)
-    if args.reg_tol is not None and worst is not None and worst > args.reg_tol:
-        print(f"{test}: REGRESSION FAILED -- worst rms {worst:.4g} > tol "
-              f"{args.reg_tol:.4g}", file=sys.stderr)
-        sys.exit(2)
+    regression_gate(test, worst, args.reg_tol)
     return args

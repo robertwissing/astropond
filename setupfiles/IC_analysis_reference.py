@@ -205,3 +205,32 @@ def residuals(input_table, ref_table, key):
     yi_on_r = np.interp(xr, xi, yi)
     res = yi_on_r - yr
     return float(np.max(np.abs(res))), float(np.sqrt(np.mean(res ** 2)))
+
+
+def regression_gate(test, worst, reg_tol):
+    """Fail the CI gate when the worst residual against the blessed reference
+    exceeds reg_tol (exit 2). Off when reg_tol is None. With
+    ANALYSIS_REQUIRE_REFERENCE=1 a gate that compared nothing (no reference, or
+    no metric in common with it) fails too. ANALYSIS_GATE_JSON=PATH records the
+    verdict, so a caller can tell a regression from a crash or a usage error."""
+    if reg_tol is None:
+        return
+    strict = os.environ.get("ANALYSIS_REQUIRE_REFERENCE") == "1"
+    if worst is None:
+        verdict = "fail" if strict else "skipped"
+    else:
+        verdict = "fail" if worst > reg_tol else "pass"
+    path = os.environ.get("ANALYSIS_GATE_JSON")
+    if path:
+        with open(path, "w") as fh:
+            json.dump(dict(test=test, worst=worst, reg_tol=reg_tol,
+                           verdict=verdict), fh, indent=1)
+    if verdict != "fail":
+        return
+    if worst is None:
+        print(f"{test}: REGRESSION FAILED -- nothing was compared against a "
+              f"reference", file=sys.stderr)
+    else:
+        print(f"{test}: REGRESSION FAILED -- worst rms {worst:.4g} > tol "
+              f"{reg_tol:.4g}", file=sys.stderr)
+    sys.exit(2)

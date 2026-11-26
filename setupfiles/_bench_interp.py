@@ -53,11 +53,7 @@ try:
     from sph_interp.targets import _VOL_BUDGET_TOL
 except ImportError:                      # older targets.py: pre-noise-tol check
     _VOL_BUDGET_TOL = 1e-9
-# Domain bounds live in ONE place: the scaling bench owns `domain_bounds`
-# (periodic -> the particle box; open -> `open_domain_bounds(rho_edge_pad)`)
-# and `_npx_for` (cubic cells on a thin box). Importing them rather than
-# re-deriving keeps the two benches from drifting apart.
-from _bench_scaling import domain_bounds, _npx_for
+from sph_interp.domain import open_domain_bounds
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -82,12 +78,31 @@ MASS_TOL = {
 # the FAINT-END h rather than max(h), so a little kernel support crosses the
 # wall and a conserving deposit legitimately loses it. Measured on `merger`,
 # -1.14e-6 at N=12.5k falling to -4.6e-8 at N=50k. This is physics leaving an
-# open boundary, not a defect -- `--open-pad full_pad` in _bench_scaling.py
+# open boundary, not a defect -- open_domain_bounds(mode="full_pad")
 # restores machine precision at 1.7x the domain volume. sph-scatter keeps its
 # 1e-12: it deposits to the nearest cell and never straddles the wall.
 MASS_TOL_OPEN = {"petkova": 1e-5}
 VOL_TOL = {"pyvoro": _VOL_BUDGET_TOL, "multivoro": _VOL_BUDGET_TOL,
            "arepo": 1e-5}
+
+
+def domain_bounds(p):
+    """The mesh domain: the box centred on 0 on periodic axes (the synthetic
+    and clustered sets' convention), the open rho_edge_pad domain on the
+    others."""
+    per = np.atleast_1d(p.periodic)
+    per = np.repeat(per, 3) if per.size == 1 else per.astype(bool)
+    half = 0.5 * np.asarray(p.box, dtype=np.float64).reshape(3)
+    if per.all():
+        return -half, half
+    lo, hi, _audit = open_domain_bounds(p.pos, p.mass, p.rho, p.h)
+    return np.where(per, -half, lo), np.where(per, half, hi)
+
+
+def _npx_for(span, npx):
+    """Cells per axis for near-cubic cells, npx along the longest axis."""
+    span = np.asarray(span, dtype=np.float64)
+    return tuple(max(1, int(round(npx * s / span.max()))) for s in span)
 
 
 def mass_tol(method, geometry, periodic):

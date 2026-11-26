@@ -94,6 +94,7 @@ def report_budget(results, coarse_by_method, p, fld):
     sph_m = float(np.sum(p.mass))
     sph_v = float(np.sum(p.mass / np.maximum(p.rho, 1e-30)))
     box_v = float(np.prod(p.box)) if p.box is not None else float("nan")
+    budget = dict(sph_mass=sph_m, sph_volume=sph_v, box_volume=box_v, meshes={})
     print("=" * 70)
     print(f"  mass / volume budget (field '{fld}')")
     print(f"  SPH particles : mass = {sph_m:.6g}   "
@@ -102,12 +103,15 @@ def report_budget(results, coarse_by_method, p, fld):
 
     def _report(label, meshes):
         print(f"  {label} meshes:")
+        rows = budget["meshes"].setdefault(label, {})
         for name in ("UniformGrid", "AMRGrid", "VoronoiGrid"):
             gc = geom_cells(meshes[name], fld)
             if gc is None:
                 continue
             _, dens, vol = gc
             m = float(np.sum(dens * vol)); v = float(np.sum(vol))
+            rows[name] = dict(mass=m, mass_rel=m / sph_m - 1.0,
+                              volume=v, volume_rel=v / sph_v - 1.0)
             print(f"    {name:<12s} mass = {m:.6g} ({100*(m/sph_m-1):+6.2f}%)   "
                   f"volume = {v:.6g} ({100*(v/sph_v-1):+6.2f}%)")
 
@@ -116,6 +120,7 @@ def report_budget(results, coarse_by_method, p, fld):
         for method, meshes in coarse_by_method.items():
             _report(f"coarse [{method}]", meshes)
     print("=" * 70)
+    return budget
 
 
 def shell_density(r, mass, vol, edges):
@@ -250,6 +255,10 @@ def build_parser():
                          "row — cells are only legible zoomed in")
     pa.add_argument("--out", default="interp_demo.png",
                     help="output figure (png/pdf)")
+    pa.add_argument("--summary-json", default=None, metavar="PATH",
+                    help="write the mass/volume budgets, the grid-vs-particle "
+                         "fidelity (r, median grid/SPH) and the written "
+                         "figures to PATH as JSON")
     pa.add_argument("--no-diagnostics", dest="diagnostics",
                     action="store_false",
                     help="omit the field-PDF and interpolated-vs-particle "
@@ -310,24 +319,28 @@ def main(argv=None):
     # 400 lines of figure building.
     if args.snapshot is None and args.synthetic is None:
         base = list(argv) if argv is not None else sys.argv[1:]
-        # drop any user --out (flag AND its value); we derive one per family
+        # drop any user --out / --summary-json (flag AND its value); we derive
+        # one per family
         clean, skip = [], False
         for a in base:
             if skip:
                 skip = False
                 continue
-            if a == "--out":
+            if a in ("--out", "--summary-json"):
                 skip = True
                 continue
-            if a.startswith("--out="):
+            if a.startswith(("--out=", "--summary-json=")):
                 continue
             clean.append(a)
         stem, ext = os.path.splitext(args.out)
         rc = 0
         for fam in DEFAULT_SYNTHETIC:
             print(f"\n{'=' * 70}\n  synthetic family: {fam}\n{'=' * 70}")
-            rc = main(clean + ["--synthetic", fam,
-                               "--out", f"{stem}_{fam}{ext}"]) or rc
+            per_family = ["--synthetic", fam, "--out", f"{stem}_{fam}{ext}"]
+            if args.summary_json:
+                jstem, jext = os.path.splitext(args.summary_json)
+                per_family += ["--summary-json", f"{jstem}_{fam}{jext}"]
+            rc = main(clean + per_family) or rc
         return rc
 
     # a 3D Voronoi tessellation needs at least a few generators; below 3 it is
@@ -424,6 +437,8 @@ def main(argv=None):
     # --- timing: separate mesh GENERATION from INTERPOLATION for each stage --
     import time
     timings = []                             # (stage, label, seconds)
+    written = []                             # figures this run wrote
+    fidelity = {}                            # geometry -> r, median grid/SPH
 
     def timed(stage, label, fn, *a, **kw):
         """Run fn(*a, **kw), record its wall time under (stage, label), return
@@ -686,6 +701,7 @@ def main(argv=None):
 
     fig.savefig(args.out, dpi=130, bbox_inches="tight")
     print(f"wrote showcase -> {args.out}")
+    written.append(args.out)
     show_figure(args.out, show and not interactive)
 
     # --- page 2: fidelity diagnostics, one column per geometry -------------
@@ -700,9 +716,10 @@ def main(argv=None):
         for k, name in enumerate(order):
             gsamp, parts, use_log = density_pdf_panel(
                 axd[0, k], results[name], p, fld, gname=name)
-            grid_vs_particle_panel(
+            r, med = grid_vs_particle_panel(
                 axd[1, k], results[name], p, fld, gsamp=gsamp, parts=parts,
                 use_log=use_log, gname=name)
+            fidelity[name] = dict(r=float(r), median_ratio=float(med))
             axd[0, k].set_title(f"{name}\n{axd[0, k].get_title()}", fontsize=12)
         figd.text(0.5, 0.012,
                   "top: mass-weighted field PDF — SPH particles (blue), mesh "
@@ -715,6 +732,7 @@ def main(argv=None):
         outd = os.path.splitext(args.out)[0] + "_diagnostics.png"
         figd.savefig(outd, dpi=130, bbox_inches="tight")
         print(f"wrote diagnostics -> {outd}")
+        written.append(outd)
         show_figure(outd, show and not interactive)
 
     # --- coarse dedicated meshes (used by BOTH the 3D figure and the profile) -
@@ -779,7 +797,7 @@ def main(argv=None):
               f"({len(COARSE_METHODS)} methods x 3 geometries)")
 
     # --- mass / volume budget (printed text) --------------------------------
-    report_budget(results, coarse_by_method, p, fld)
+    budget = report_budget(results, coarse_by_method, p, fld)
 
     # --- second figure: the TRUE 3D cells on the coarse meshes --------------
     if args.mesh3d:
@@ -818,6 +836,7 @@ def main(argv=None):
         out3 = os.path.splitext(args.out)[0] + "_mesh3d.png"
         fig3.savefig(out3, dpi=130, bbox_inches="tight")
         print(f"wrote 3D cells -> {out3}")
+        written.append(out3)
         show_figure(out3, show and not interactive)
 
     # --- third figure: density vs radius, full-res and coarse meshes --------
@@ -904,6 +923,7 @@ def main(argv=None):
         outp = os.path.splitext(args.out)[0] + "_profile.png"
         figp.savefig(outp, dpi=130, bbox_inches="tight")
         print(f"wrote profile -> {outp}")
+        written.append(outp)
         show_figure(outp, show and not interactive)
 
     if args.per_geometry:
@@ -923,6 +943,18 @@ def main(argv=None):
     print(f"  t_tot = {t_mesh + t_inter:.3f}s   t_mesh = {t_mesh:.3f}s   "
           f"t_inter = {t_inter:.3f}s")
     print("=" * 70)
+
+    if args.summary_json:
+        import json
+        summary = dict(source=src_label, n=int(p.n), field=fld, method=args.method,
+                       periodic=[bool(x) for x in np.broadcast_to(
+                           np.atleast_1d(p.periodic), (3,))],
+                       voronoi_backend=eff_backend, budget=budget,
+                       fidelity=fidelity, figures=written,
+                       t_mesh=t_mesh, t_inter=t_inter)
+        with open(args.summary_json, "w") as fh:
+            json.dump(summary, fh, indent=1)
+        print(f"wrote summary -> {args.summary_json}")
 
     print("done.")
 

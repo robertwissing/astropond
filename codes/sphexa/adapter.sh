@@ -13,7 +13,12 @@ SPHEXA_FIELDS="${SPHEXA_FIELDS:-m,x,y,z,vx,vy,vz,temp,u,rho,h,nc}"
 # The binary is linked against these modules, so the RUN and the reverse
 # conversion both need them. Carrying them in the emitted command scopes them to
 # the step that needs them instead of mutating runtest.sh's own environment.
-SPHEXA_MODULES='module purge && module load gcc/13.3.1 && module load openmpi/gcc13/5.0.9'
+# Without a module system the binary was built with the toolchain on PATH.
+if command -v module >/dev/null 2>&1; then
+    SPHEXA_MODULES='module purge && module load gcc/13.3.1 && module load openmpi/gcc13/5.0.9'
+else
+    SPHEXA_MODULES=true
+fi
 
 adapter_parse_args "$@"
 

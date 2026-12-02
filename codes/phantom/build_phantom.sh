@@ -30,13 +30,13 @@ SETUP_MHD="${PHANTOM_SETUP_MHD:-orstang}"   # Orszag-Tang setup name in Phantom
 # Self-gravity build: Phantom's `evrard` SETUP = setup_star.f90 with GRAVITY=yes,
 # adiabatic, non-periodic (Makefile_setups). Compile flags are all we use.
 SETUP_GRAV="${PHANTOM_SETUP_GRAV:-evrard}"
-# MPI flavour. The suite launches `phantom` under `mpirun` (runtest.sh), so the
-# binary MUST be a real MPI build — otherwise mpirun forks N independent serial
-# copies that race on the same dump files. Phantom's `MPI=yes` hardcodes OpenMPI's
-# `mpif90 --showme:compile` syntax, which our Intel oneAPI `mpif90` (a gfortran
-# wrapper) does not understand. `MPI=intel` sets FC=mpif90 plainly (no --showme),
-# which is the correct flavour for this toolchain. Set MPI=no for a serial binary
-# (then runtest.sh must launch without mpirun).
+# MPI flavour. Phantom's `MPI=yes` hardcodes OpenMPI's `mpif90 --showme:compile`
+# syntax, which our Intel oneAPI `mpif90` (a gfortran wrapper) does not
+# understand. `MPI=intel` sets FC=mpif90 plainly (no --showme), which is the
+# correct flavour for this toolchain. MPI=no builds OpenMP only, which suits the
+# adapter's single-rank launch (mpirun -np 1). With Open MPI and gfortran 13
+# the MPI build's single-rank global walk in getneigh indexes remote_export with
+# an uninitialised cell owner and crashes, so use MPI=no there.
 MPI="${PHANTOM_MPI:-intel}"
 
 [ -f "$SRC/build/Makefile" ] || { echo "FATAL: $SRC/build/Makefile missing — run get_phantom.sh first"; exit 1; }

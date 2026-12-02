@@ -12,9 +12,12 @@
 #   - GIZMO_mhd  : + MAGNETIC (MHD), Config_mhd.sh
 #   - GIZMO_grav : isolated self-gravity (evrard/collapse), Config_grav.sh
 #                  (no BOX_PERIODIC, no SELFGRAVITY_OFF, + ADAPTIVE_GRAVSOFT_FORGAS)
-# Each is copied to the active Config.sh before its build. Idempotent (skips an
-# existing binary). Provide Config_hydro.sh / Config_mhd.sh / Config_grav.sh and a
-# matching SYSTYPE before first build (see Template_Config.sh in the repo).
+# The three configs ship next to this script and are copied into the source
+# tree when it has none, so adapter.sh builds its variants from them too.
+# Idempotent (skips an existing binary). The host's compiler and library paths
+# come from a SYSTYPE block of GIZMO's Makefile, named in the source tree's
+# Makefile.systype. Upstream ships that file naming Frontera; GIZMO_SYSTYPE
+# overwrites it (PopOS fits Ubuntu with apt's OpenMPI HDF5).
 #
 # UNSUPPORTED TESTS: accdisk, coldkeplerian, planet, planetcollision (sinks /
 #   central potential not configured); zeldovich, cosmowave (cosmological ICs).
@@ -25,6 +28,12 @@ SRC="${GIZMO_SRC:-$here/gizmo}"
 JOBS="${JOBS:-$(nproc)}"
 
 [ -d "$SRC" ] || { echo "FATAL: $SRC missing — run get_gizmo.sh first"; exit 1; }
+for cfg in Config_hydro.sh Config_mhd.sh Config_grav.sh; do
+    [ -f "$SRC/$cfg" ] || cp "$here/$cfg" "$SRC/$cfg"
+done
+if [ -n "${GIZMO_SYSTYPE:-}" ]; then
+    echo "SYSTYPE=\"$GIZMO_SYSTYPE\"" > "$SRC/Makefile.systype"
+fi
 
 build_one () {  # <config> <exec>
     local cfg="$1" exec="$2"

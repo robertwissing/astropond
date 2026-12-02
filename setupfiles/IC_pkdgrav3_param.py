@@ -14,12 +14,15 @@ for the mapping and the SPH unit caveat.
 import argparse
 import os
 
+import numpy as np
+
 from ICconvert_common import find_sibling_param
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sph_interp._pkdgrav3.pkdgrav3_param import write_run_param
+from readtipsy import readtipsy
 
 
 
@@ -41,8 +44,15 @@ def main(argv=None):
     # snapshots use achOutPath '<runname>/{name}.{step:05d}{type}' -> the suite's
     # <runname>/<runname>.<NNNNN> convention.
     outpath = os.path.join(args.runname, "{name}.{step:05d}{type}")
+    soft = None
+    if not args.no_hydro:
+        # pkdgrav3 reads the gas eps column as h, so pass the softening globally
+        gas = readtipsy(args.tipsy_ic)[0]
+        if len(gas):
+            soft = float(np.median(gas[:, 9]))
     write_run_param(gas_param, args.par_out, args.tipsy_ic, args.runname,
-                    outpath, boxsize=args.boxsize, hydro=not args.no_hydro)
+                    outpath, boxsize=args.boxsize, hydro=not args.no_hydro,
+                    soft=soft)
     print("Wrote PKDGRAV3 .par -> %s (run params from %s)"
           % (args.par_out, gas_param))
 

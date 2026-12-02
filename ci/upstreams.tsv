@@ -1,23 +1,27 @@
 # Upstream sources the CI builds: the pinned commit every push/nightly run
 # checks out, and the branch upstream-head.yml follows for the weekly drift
-# check. Columns (tab-separated):
-#   name    the codes/<dir> component (CODE_SLUG, or a dependency of one)
-#   url     clone URL; "secret:NAME" = a private repo whose URL and token come
-#           from the repository secret NAME
+# check. ci/get_build.sh <code> fetches the rows whose dir is under
+# codes/<code>/. Columns (tab-separated):
+#   name    a label for the source
+#   dir     where it is checked out, relative to the repo root (the directory
+#           codes/<code>/get_<code>.sh clones into)
+#   url     clone URL; "secret:NAME" = a private repo whose URL comes from the
+#           repository secret NAME
 #   commit  pinned full SHA
 #   branch  branch followed by the drift check
-name	url	commit	branch
-gasoline	https://github.com/N-BodyShop/gasoline.git	ef8f8491afb55ea20a3c63bc0553bafd779f2cfa	master
-gasoline-private	secret:GASOLINE_PRIVATE_REPO	fc47c9ad571aab4b3b817b62549598dd448ca110	trevr2_reconB
-changa	https://github.com/N-BodyShop/changa.git	185dfaa789b3bbac02ea456f1819efe6274e2f72	master
-changa-private	secret:CHANGA_PRIVATE_REPO	954e2e027b52b9c7074c06de7117af0ca926885e	fdm
-utility	https://github.com/N-BodyShop/utility.git	f947639f78162a68d697195e6963328f2665bf44	master
-charm	https://github.com/charmplusplus/charm.git	119fb2b4b703c96dfd66ce1864f61b04626962ae	recharm
-sphexa	https://github.com/unibas-dmi-hpc/SPH-EXA.git	73b7cd26930ade722354bae3a1879e2be42fd961	develop
-arepo	https://gitlab.mpcdf.mpg.de/vrs/arepo.git	1fc135a0244906054c7fd5f667175f63d8d6034b	master
-ramses	https://github.com/ramses-organisation/ramses.git	d28bf90cdc6c12d57c2dd685c9a97822e3c9843a	dev
-gizmo	https://bitbucket.org/phopkins/gizmo-public.git	fcc69cdb84c7c18186b67eecd88f5503da142b5a	master
-phantom	https://github.com/danieljprice/phantom.git	6a853b354d1701c9872a4c23d49c3afe55219384	main
-athena++	https://github.com/PrincetonUniversity/athena.git	ed4d1e3e3a3beb53ab9757dcc4b964dfbbad621a	main
-pkdgrav3	https://bitbucket.org/dpotter/pkdgrav3.git	dcce745f142c6ebfbf2fc494136be03e228fcaf1	master
-opengadget3	https://gitlab.lrz.de/AstroCodes/OpenGadget3.git	7d90b03df29fa3c416b2b06c3fa6cc8c7821f1f1	main
+name	dir	url	commit	branch
+gasoline	codes/gasoline/gasoline-public	https://github.com/N-BodyShop/gasoline.git	ef8f8491afb55ea20a3c63bc0553bafd779f2cfa	master
+mdl	codes/gasoline/mdl	https://github.com/N-BodyShop/mdl.git	fa3877b233cb1e58607fd7a2b75bff7b1224c0b9	master
+gasoline-private	codes/gasoline/gasoline-private	secret:GASOLINE_PRIVATE_REPO	3bb41b5100cc6022cba8dd29269dc03fb86c5de7	trevr2_reconB
+changa	codes/changa/changa-public	https://github.com/N-BodyShop/changa.git	185dfaa789b3bbac02ea456f1819efe6274e2f72	master
+utility	codes/changa/utility	https://github.com/N-BodyShop/utility.git	f947639f78162a68d697195e6963328f2665bf44	master
+charm	codes/changa/charm	https://github.com/charmplusplus/charm.git	917de495330b728bb289f48b60dbaa653c21465d	classic
+changa-private	codes/changa/changa-private	secret:CHANGA_PRIVATE_REPO	8006a54c8511ee5f6a47e4d3098c569f0c7955e3	SPHvectorization_fdm
+sphexa	codes/sphexa/sphexa	https://github.com/unibas-dmi-hpc/SPH-EXA.git	73b7cd26930ade722354bae3a1879e2be42fd961	develop
+arepo	codes/arepo/AREPO	https://gitlab.mpcdf.mpg.de/vrs/arepo.git	1fc135a0244906054c7fd5f667175f63d8d6034b	master
+ramses	codes/ramses/ramses	https://github.com/ramses-organisation/ramses.git	d28bf90cdc6c12d57c2dd685c9a97822e3c9843a	dev
+gizmo	codes/gizmo/gizmo	https://bitbucket.org/phopkins/gizmo-public.git	21ddafca3f008f6b2feb6baac7277ddf23a8f7de	master
+phantom	codes/phantom/phantom	https://github.com/danieljprice/phantom.git	6a853b354d1701c9872a4c23d49c3afe55219384	main
+athena++	codes/athena++/athena	https://github.com/PrincetonUniversity/athena.git	1395e2f543f4368d448cb1a2cf92ba1f910e3416	main
+pkdgrav3	codes/pkdgrav3/pkdgrav3	https://bitbucket.org/dpotter/pkdgrav3.git	dcce745f142c6ebfbf2fc494136be03e228fcaf1	master
+opengadget3	codes/opengadget3/opengadget3	https://gitlab.lrz.de/AstroCodes/OpenGadget3.git	7d90b03df29fa3c416b2b06c3fa6cc8c7821f1f1	main

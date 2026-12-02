@@ -88,10 +88,13 @@ prepare)
 	# OMP_STACKSIZE: Phantom's kdtree neighbour cache lives on the OpenMP thread
 	# stack; the default size overflows and SEGVs in getneigh on the first density
 	# iteration. 512M is the value Phantom's own docs recommend.
-	export OMP_STACKSIZE="${OMP_STACKSIZE:-512M}"
-	export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$RD_ncores}"
+	# The OpenMP settings travel on the run line: this script runs as a child of
+	# runtest.sh, so its own environment never reaches the run. Open MPI binds a
+	# single rank to one core, which would stack every OpenMP thread on it.
 	patchscript="$current_dir/setupfiles/phantom_patch_infile.py"
-	runline=( bash -c "cd $runname \
+	runline=( env OMP_STACKSIZE="${OMP_STACKSIZE:-512M}" OMP_NUM_THREADS="${OMP_NUM_THREADS:-$RD_ncores}" \
+	    OMPI_MCA_hwloc_base_binding_policy=none \
+	    bash -c "cd $runname \
 	    && cp $phantomprefix.in $phantomprefix.in.user \
 	    && { env -u GFORTRAN_CONVERT_UNIT mpirun -np 1 $dir/${coderun} $phantomprefix.in || true; } \
 	    && python $patchscript $phantomprefix.in --from $phantomprefix.in.user \

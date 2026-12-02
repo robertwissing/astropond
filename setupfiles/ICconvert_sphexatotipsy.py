@@ -4,6 +4,12 @@ import h5py
 import os
 import sys
 
+# u = TU_FAC * T: the tipsy temperature column holds u / TU_FAC, the inverse of
+# ICconvert_tipsytosphexa.py's u = T * 1921.03 * 1.5 (gasoline's dTuFac in
+# kpc/Msol units with mu = 1).
+TU_FAC = 1921.03 * 1.5
+
+
 def get_attr_scalar(attr):
         val = attr[()]
         return val[0] if np.ndim(val) > 0 else val
@@ -55,6 +61,7 @@ def convert_logfile(constants_file, output_log, box=None):
             f.write(f"# BOX PARAMETERS:  bPeriodic: 1 dPeriod: {dx:.8g} "
                     f"dxPeriod: {dx:.8g} dyPeriod: {dy:.8g} "
                     f"dzPeriod: {dz:.8g}\n")
+        f.write(f"# dTuFac: {TU_FAC:.8g}\n")
         f.write(header + "\n")
 
         for row in data:
@@ -123,7 +130,7 @@ def convert_step(file_exa, step, output, idx, idx_interval):
 
     # Internal energy (scaled)
     if "u" in group:
-        tgdata[:, 8] = group["u"][:] / (1921.03 * 1.5)
+        tgdata[:, 8] = group["u"][:] / TU_FAC
 
     if "temp" in group:
         tgdata[:,8] = group["temp"][:] * 8.317e7 / 1921.03

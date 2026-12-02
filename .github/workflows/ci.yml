@@ -133,6 +133,98 @@ jobs:
             test_cases/${{ steps.row.outputs.test }}/datafiles
             test_cases/${{ steps.row.outputs.test }}/initruns
 
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # n = runtest.sh code number (CODE_SLUG index); private = the secret
+        # holding the clone URL of a private tree the code needs
+        include:
+          - {code: gasoline, n: 0, private: GASOLINE_PRIVATE_REPO}
+          - {code: changa, n: 1, private: CHANGA_PRIVATE_REPO}
+          - {code: sphexa, n: 2}
+          - {code: arepo, n: 3}
+          - {code: ramses, n: 4, jobs: 1}   # its Makefile has no .mod dependencies
+          - {code: gizmo, n: 5}
+          - {code: phantom, n: 6}
+          - {code: athena++, n: 7}
+          - {code: pkdgrav3, n: 8}
+          - {code: opengadget3, n: 9}
+    env:
+      JOBS: ${{ matrix.jobs || 4 }}
+      GIZMO_SYSTYPE: PopOS
+      PHANTOM_MPI: "no"   # OpenMP only; the adapter runs one rank
+      OMPI_MCA_rmaps_base_oversubscribe: "1"
+      GASOLINE_PRIVATE_REPO: ${{ secrets.GASOLINE_PRIVATE_REPO }}
+      CHANGA_PRIVATE_REPO: ${{ secrets.CHANGA_PRIVATE_REPO }}
+      # runtest.sh runs a private tree, with build_config_private.sh, when
+      # <CODE>_DIR names it
+      GASOLINE_DIR: ${{ matrix.code == 'gasoline' && format('{0}/codes/gasoline/gasoline-private', github.workspace) || '' }}
+      CHANGA_DIR: ${{ matrix.code == 'changa' && format('{0}/codes/changa/changa-private', github.workspace) || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        name: private source available
+        run: |
+          var='${{ matrix.private }}'
+          if [ -n "$var" ] && [ -z "${!var:-}" ]; then
+            echo "::notice::secret $var is not set, ${{ matrix.code }} skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: apt
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          sudo apt-get update -qq
+          grep -v '^#' ci/apt-packages.txt | xargs sudo apt-get install -y -q --no-install-recommends
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.9"
+          cache: pip
+          cache-dependency-path: ci/requirements.txt
+      - if: steps.gate.outputs.run == 'true'
+        run: pip install -r ci/requirements.txt
+      - id: key
+        if: steps.gate.outputs.run == 'true'
+        name: build cache key
+        # pinned sources of this code + the runner's CPU model (builds may use -march=native)
+        run: |
+          src=$(awk -F'\t' -v d="codes/${{ matrix.code }}/" 'index($2, d) == 1' ci/upstreams.tsv | sha256sum | cut -c1-16)
+          cpu=$(grep -m1 'model name' /proc/cpuinfo | sha256sum | cut -c1-8)
+          echo "key=$src-$cpu" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          # A pull request from a fork can restore master's caches, so a
+          # private tree and the builds made from it are never cached.
+          path: |
+            codes/${{ matrix.code }}
+            !codes/${{ matrix.code }}/${{ matrix.code }}-private
+            ${{ matrix.private && format('!codes/{0}/builds', matrix.code) || '' }}
+          key: build-${{ matrix.code }}-${{ steps.key.outputs.key }}-${{ hashFiles(format('codes/{0}/**', matrix.code), 'ci/apt-packages.txt', 'ci/get_build.sh') }}
+      - name: build
+        if: steps.gate.outputs.run == 'true'
+        run: bash ci/get_build.sh '${{ matrix.code }}'
+      - name: sedov smoke run
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          mkdir -p ci_out
+          bash runtest.sh sedov 64 16 2 ${{ matrix.n }} 2>&1 | tee ci_out/sedov16.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: code-${{ matrix.code }}-logs
+          path: |
+            ci_out/sedov16.log
+            test_cases/sedov/sedov16_*/*.log
+            test_cases/sedov/sedov16_*/*.txt
+            test_cases/sedov/sedov16_*/*.in
+            test_cases/sedov/sedov16_*/output/*.log
+
   glass-report:
     needs: glass
     if: ${{ !cancelled() }}

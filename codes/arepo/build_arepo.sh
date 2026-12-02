@@ -7,8 +7,9 @@
 # DEPENDENCIES: MPI C compiler, GSL, GMP, HDF5, FFTW3, HWLOC, and perl.
 # Linux uses AREPO_SYSTYPE (or the checkout's Makefile.systype, else Ubuntu).
 # Darwin uses Homebrew (Apple Silicon /opt/homebrew and Intel /usr/local are both
-# supported). The default Config.sh is periodic hydro+MHD (Powell cleaning +
-# HLLD) and also supports restart-mode-14 mesh dumps.
+# supported). The default config, Config_mhd.sh (periodic hydro+MHD, Powell
+# cleaning + HLLD, also serves restart-mode-14 mesh dumps), is installed as the
+# source tree's Config.sh, which adapter.sh copies for its aspect variants.
 #
 # runtest.sh builds non-cubic Arepo_asp<LY>_<LZ> variants and the isolated
 # Arepo_grav variant on demand through this helper. Override AREPO_CONFIG,
@@ -19,7 +20,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 src="${AREPO_SRC:-$here/AREPO}"
-config="${AREPO_CONFIG:-Config.sh}"
+config="${AREPO_CONFIG:-Config_mhd.sh}"
 exec_name="${AREPO_EXEC:-Arepo}"
 jobs="${JOBS:-}"
 
@@ -58,7 +59,7 @@ else
     echo "FATAL: AREPO config '$config' not found"
     exit 1
 fi
-config_name="$(basename "$config")"
+config_name="$(basename "${AREPO_CONFIG:-Config.sh}")"
 config_dst="$src/$config_name"
 if [ "$config_src" != "$config_dst" ]; then
     cp "$config_src" "$config_dst"
@@ -68,6 +69,7 @@ if [ -f "$here/Config_grav.sh" ]; then
     cp "$here/Config_grav.sh" "$src/Config_grav.sh"
 fi
 
+make_env=()
 make_args=(
     -j"$jobs"
     CONFIG="$config_name"
@@ -115,13 +117,15 @@ if [ "$(uname -s)" = Darwin ]; then
         HDF5_LIB="-L$brew_prefix/lib -lhdf5 -lz"
     )
 else
+    # From the environment, not the make line: the Makefile quotes an
+    # environment SYSTYPE to match its ifeq ($(SYSTYPE),"Ubuntu") blocks.
     if [ -n "${AREPO_SYSTYPE:-}" ]; then
-        make_args+=(SYSTYPE="$AREPO_SYSTYPE")
+        make_env=(SYSTYPE="$AREPO_SYSTYPE")
     elif [ ! -f "$src/Makefile.systype" ]; then
-        make_args+=(SYSTYPE=Ubuntu)
+        make_env=(SYSTYPE=Ubuntu)
     fi
 fi
 
 echo "Building $exec_name from $config_name -> $exec_path"
-make -C "$src" "${make_args[@]}"
+env ${make_env[@]+"${make_env[@]}"} make -C "$src" "${make_args[@]}"
 echo "Done: $exec_path"

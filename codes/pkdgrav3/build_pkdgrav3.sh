@@ -28,6 +28,6 @@ if [ -x "$BIN" ]; then
     exit 0
 fi
 
-cmake -S "$SRC" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release "${PKDGRAV3_CMAKE_ARGS:-}"
+cmake -S "$SRC" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release ${PKDGRAV3_CMAKE_ARGS:-}
 cmake --build "$BUILD" -j"$JOBS"
 echo "Done: $BIN"

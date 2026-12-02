@@ -12,19 +12,23 @@ adapter_parse_args "$@"
 
 case "$ADAPTER_COMMAND" in
 prepare)
-    adapter_require build_dir binary icfile runname paramfile analysisdir
-    dxp="$(adapter_param dxPeriod)"
+    adapter_require build_dir binary icfile runname paramfile analysisdir ncores
     iout="$(adapter_param iOutInterval)"
-    if [ -z "$dxp" ] || [ -z "$iout" ]; then
-        adapter_die "Error: missing dxPeriod/iOutInterval in $RD_paramfile"
+    if [ -z "$iout" ]; then
+        adapter_die "Error: missing iOutInterval in $RD_paramfile"
     fi
+    # the box (bPeriodic, dxPeriod) comes from the .param beside the IC
     pkdpar="$RD_runname/run.par"
-    echo "python ${RD_analysisdir}/IC_pkdgrav3_param.py datafiles/$RD_icfile.00000 $RD_runname $pkdpar --boxsize $dxp" >&2
+    echo "python ${RD_analysisdir}/IC_pkdgrav3_param.py datafiles/$RD_icfile.00000 $RD_runname $pkdpar" >&2
     python "${RD_analysisdir}/IC_pkdgrav3_param.py" \
-        "datafiles/$RD_icfile.00000" "$RD_runname" "$pkdpar" --boxsize "$dxp" >&2 ||
+        "datafiles/$RD_icfile.00000" "$RD_runname" "$pkdpar" >&2 ||
         adapter_die "Error: PKDGRAV3 .par generation failed."
-    # $RD_mpirun is a launcher PREFIX ("mpirun", "mpirun -np 8"): word-split it.
-    printf '%s\n' ${RD_mpirun:-} "$RD_build_dir/$RD_binary" "$pkdpar"
+    # One rank with one MDL thread per physical core (-sz). Without -sz MDL
+    # starts a thread per configured CPU, SMT siblings included, in every rank;
+    # several single-thread ranks trip MDL's cache-request assertion. Open MPI
+    # binds a single rank to one core, which would stack every thread on it.
+    printf '%s\n' env OMPI_MCA_hwloc_base_binding_policy=none mpirun -np 1 \
+        "$RD_build_dir/$RD_binary" -sz "$RD_ncores" "$pkdpar"
     ;;
 collect)
     adapter_require runname icfile paramfile current_dir

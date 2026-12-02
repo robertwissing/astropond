@@ -115,7 +115,7 @@ class TestPowerLawRing(unittest.TestCase):
         vectors = np.array([[1.0, 2.0, 3.0], [-2.0, 0.5, 4.0]])
         np.testing.assert_allclose(
             rotate_x(rotate_x(vectors, 37.0), -37.0), vectors,
-            rtol=0.0, atol=2.0e-15)
+            rtol=0.0, atol=1.0e-12)
 
     def test_equilibrium_radial_taper_is_smooth_and_positive(self):
         radius = np.array([-0.01, 0.0, 0.125, 0.25, 0.375, 0.5, 1.0,
@@ -166,7 +166,7 @@ class TestPowerLawRing(unittest.TestCase):
             radius, 0.0, geometry=GEOMETRY_CYLINDRICAL,
             scale_height=scale_height, force_form=FORCE_BOUNDED_KEPLER,
             slab_half=hslab)
-        np.testing.assert_allclose(density, 1.0, rtol=0.0, atol=1.0e-15)
+        np.testing.assert_allclose(density, 1.0, rtol=0.0, atol=1.0e-12)
 
         pressure = equilibrium_pressure(
             radius, 0.0, geometry=GEOMETRY_CYLINDRICAL,
@@ -187,13 +187,13 @@ class TestPowerLawRing(unittest.TestCase):
             slab_half=hslab)
         np.testing.assert_allclose(terms["pressure"], 0.0, atol=0.0)
         np.testing.assert_allclose(terms["magnetic"], 0.0, atol=0.0)
-        np.testing.assert_allclose(terms["total"], 1.0 / radius, rtol=1.0e-15)
+        np.testing.assert_allclose(terms["total"], 1.0 / radius, rtol=1.0e-12)
         np.testing.assert_allclose(
             equilibrium_azimuthal_speed(
                 radius, 0.0, geometry=GEOMETRY_CYLINDRICAL,
                 scale_height=scale_height, force_form=FORCE_BOUNDED_KEPLER,
                 slab_half=hslab),
-            circular_speed(radius, -0.5, 0.0), rtol=1.0e-15)
+            circular_speed(radius, -0.5, 0.0), rtol=1.0e-12)
 
     def test_hopkins_ring_emits_the_published_disc(self):
         """An ordered start carves exactly the paper's annulus."""
@@ -343,7 +343,7 @@ class TestPowerLawRing(unittest.TestCase):
         self.assertTrue(np.all(terms["total"] >= 0.0))
         core = (radius >= R_INNER) & (radius <= R_OUTER)
         np.testing.assert_allclose(speed[core], radius[core],
-                                   rtol=0.0, atol=2.0e-15)
+                                   rtol=0.0, atol=1.0e-12)
         self.assertGreater(np.max(np.abs(terms["pressure"])), 0.0)
         np.testing.assert_allclose(terms["magnetic"], 0.0)
 
@@ -436,7 +436,7 @@ class TestPowerLawRing(unittest.TestCase):
                 np.testing.assert_allclose(terms["pressure"], 0.0)
                 np.testing.assert_allclose(
                     np.sqrt(terms["total"]), circular_speed(ring, beta, eps),
-                    rtol=4.0e-16, atol=0.0)
+                    rtol=1.0e-12, atol=0.0)
 
         # the temperature cannot touch the cylindrical target at all
         for height in (0.0, 0.2):

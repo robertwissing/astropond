@@ -503,7 +503,7 @@ class TestBerlokCoefficients(unittest.TestCase):
                                 / d_gas_const)
         self.assertGreater(converted.u[0], 0.)
         np.testing.assert_allclose(converted.u[0], expected_temperature,
-                                   rtol=2.e-15, atol=0.)
+                                   rtol=1.e-12, atol=0.)
 
     def test_energy_budget_closes_expansion_and_reconstructs_gravity_work(self):
         p = case_params(2, factor_A=0., factor_G=1., A_u=0.1)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Check the summaries IC_interp_demo.py writes with --summary-json.
 
-    python ci/check_interp_demo.py OUT/summary_disk.json OUT/summary_merger.json ...
+    python ci/check_interp_demo.py [--pdf OUT.pdf] OUT/summary_disk.json ...
 
 Per summary:
   * conserving deposits (coarse sph-scatter, coarse petkova) hold the SPH mass;
@@ -10,14 +10,18 @@ Per summary:
   * every geometry's interpolated field tracks the particle field (Pearson r and
     median grid/SPH ratio, from the fidelity page);
   * every figure exists, decodes, and is not blank.
-Exits 1 on any failure.
+--pdf writes the verdicts and every figure into one PDF. Exits 1 on any failure.
 """
+import argparse
 import json
 import math
 import os
 import sys
 
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import report                                               # noqa: E402
 
 # |mass/expected - 1| ceilings, as in setupfiles/_bench_interp.py
 MASS_TOL = {
@@ -107,20 +111,39 @@ def check(summary_path):
                  and "gather" not in lab for v in m.values()), default=math.nan)
     rs = ", ".join(f"{k} {v['r']:.3f}" for k, v in s["fidelity"].items()
                    if k in FIDELITY)
-    print(f"{name}: n={s['n']}  worst conserving |dM/M|={worst:.2e}  r: {rs}  "
-          f"-> {'FAIL' if fails else 'ok'}")
-    for f in fails:
-        print(f"    {f}")
-    return not fails
+    lines = [f"{name}: n={s['n']}  worst conserving |dM/M|={worst:.2e}  r: {rs}  "
+             f"-> {'FAIL' if fails else 'ok'}"] + [f"    {f}" for f in fails]
+    print("\n".join(lines))
+    return dict(name=name, s=s, fails=fails, lines=lines,
+                row=[name, s["n"], f"{worst:.2e}", rs,
+                     "FAIL: " + "; ".join(fails) if fails else "ok"])
 
 
-def main(argv):
-    if not argv:
-        print(__doc__)
-        return 2
-    ok = [check(p) for p in argv]
-    return 0 if all(ok) else 1
+def write_pdf(path, results):
+    from matplotlib.backends.backend_pdf import PdfPages
+    with PdfPages(path) as pdf:
+        report.text_pages(pdf, "sph_interp demo", [ln for r in results for ln in r["lines"]])
+        for r in results:
+            for fig in r["s"]["figures"]:
+                if os.path.isfile(fig):
+                    report.image_page(pdf, fig, f"{r['name']}: {os.path.basename(fig)}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("summaries", nargs="+")
+    ap.add_argument("--pdf")
+    a = ap.parse_args(argv)
+    results = [check(p) for p in a.summaries]
+    bad = sum(bool(r["fails"]) for r in results)
+    report.step_summary(f"### sph_interp demo: {len(results) - bad}/{len(results)} ok\n\n"
+                        + report.md_table(("set", "N", "worst conserving dM/M",
+                                           "fidelity r", "verdict"),
+                                          [r["row"] for r in results]))
+    if a.pdf:
+        write_pdf(a.pdf, results)
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

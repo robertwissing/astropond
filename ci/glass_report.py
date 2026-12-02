@@ -5,8 +5,9 @@
 
 ci_out/glass/<id>/ holds a row's *_summary.json (one per glass; patch tests
 write one per part) and the matching _denserr / _history plots. Page 1 is a
-table of every glass; then one page per glass with its plots. Exits 1 when a
-row has no summary or a glass did not converge.
+table of every glass; then one page per glass with its plots. The table also
+goes to the job's run-page summary. Exits 1 when a row has no summary or a
+glass did not converge.
 """
 import argparse
 import glob
@@ -19,6 +20,9 @@ matplotlib.use("Agg")
 import matplotlib.image as mpimg                            # noqa: E402
 import matplotlib.pyplot as plt                             # noqa: E402
 from matplotlib.backends.backend_pdf import PdfPages        # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import report                                               # noqa: E402
 
 COLS = ("row", "glass", "N", "conv", "stop", "iter", "denserr mean/p95/max",
         "pbump")
@@ -98,6 +102,8 @@ def main(argv=None):
             pdf.savefig(fig)
             plt.close(fig)
 
+    report.step_summary(f"### glassgen: {len(entries) - len(bad)}/{len(entries)} "
+                        f"glasses converged\n\n" + report.md_table(COLS, rows))
     for e in bad:
         print(f"FAIL {e['row']}: "
               + ("no glass summary" if e["summary"] is None else

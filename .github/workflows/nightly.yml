@@ -42,11 +42,21 @@ jobs:
         # at Nres 32 the disk has ~3 particles per column, too few to resolve it
         if: ${{ !cancelled() }}
         run: python ci/check_ic_setups.py --nres 128 --jobs 3 --tests accdisk --out ci_out/ic_setups/nres128
-      - uses: actions/upload-artifact@v4
+      - name: report
+        if: ${{ !cancelled() }}
+        run: |
+          python ci/report.py merge -o ci_out/ic-setups.pdf \
+            --title "nightly IC setups  ${GITHUB_SHA::7}  $(date -u +%F)" \
+            ci_out/ic_setups/nres32/ic_setups.pdf ci_out/ic_setups/nres128/ic_setups.pdf
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: ic-setups
+          path: ci_out/ic-setups.pdf
+          archive: false
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: ic-setups-logs
           path: |
             ci_out/ic_setups/*/ic_setups.json
-            ci_out/ic_setups/*/ic_setups.pdf
             ci_out/ic_setups/*/*.log

@@ -20,8 +20,9 @@ the term is dropped, which makes the estimate unbiased for Poisson-placed
 neighbours. A setup runtest does not run is built by IC_createsetup.py
 directly. A setup that raises NotImplementedError for a placement is reported
 as unsupported and does not fail the check.
-Writes <out>/ic_setups.json and <out>/ic_setups.pdf; exits 1 when an IC
-fails to build or misses its target.
+Writes <out>/ic_setups.json and <out>/ic_setups.pdf (the verdicts, then the
+density scatter of every checked IC) and a run-page summary of the failures;
+exits 1 when an IC fails to build or misses its target.
 """
 import argparse
 import json
@@ -224,16 +225,14 @@ def run_test(test, distribs, nres, root, outdir, timeout):
     return results
 
 
-def plot(results, outdir, pdf_path):
-    import matplotlib
-    matplotlib.use("Agg")
+def plot(results, outdir, pdf_path, title, lines):
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
+    import report
     cases = [r for r in results if os.path.exists(
         os.path.join(outdir, "%s_%s_rho.npz" % (r["test"], r["ic"])))]
-    if not cases:
-        return
     with PdfPages(pdf_path) as pdf:
+        report.text_pages(pdf, title, lines)
         for start in range(0, len(cases), 12):
             fig, axs = plt.subplots(3, 4, figsize=(16, 12))
             for ax, r in zip(axs.flat, cases[start:start + 12]):
@@ -267,7 +266,8 @@ def main():
     ap.add_argument("--timeout", type=float, default=900)
     ap.add_argument("--out", default="ci_out/ic_setups")
     args = ap.parse_args()
-    sys.path.insert(0, os.path.join(ROOT, "setupfiles"))
+    sys.path[:0] = [os.path.join(ROOT, "setupfiles"), os.path.join(ROOT, "ci")]
+    import report
     from IC_createsetup import SETUPS
     exclude = set(args.exclude.split(","))
     tests = [t for t in ([t for t in args.tests.split(",") if t] or SETUPS) if t not in exclude]
@@ -281,15 +281,20 @@ def main():
                                                            args.timeout), tests) for r in rs]
     with open(os.path.join(outdir, "ic_setups.json"), "w") as fh:
         json.dump({"nres": args.nres, "tree": root, "results": results}, fh, indent=1)
-    plot(results, outdir, os.path.join(outdir, "ic_setups.pdf"))
     width = max(len(r["test"]) for r in results)
-    for r in results:
-        print("%-*s %-6s %-4s N=%-7s %s%s" % (width, r["test"], r["ic"], r["verdict"], r.get("N", "-"),
-                                            r["reason"] or "median dlog10 %+.3f  p90 %.3f" %
-                                            (r["med_dlog"], r["p90_dlog"]),
-                                            "  [%s]" % r["note"] if r.get("note") else ""))
+    lines = ["%-*s %-6s %-4s N=%-7s %s%s" % (width, r["test"], r["ic"], r["verdict"], r.get("N", "-"),
+                                           r["reason"] or "median dlog10 %+.3f  p90 %.3f" %
+                                           (r["med_dlog"], r["p90_dlog"]),
+                                           "  [%s]" % r["note"] if r.get("note") else "")
+             for r in results]
     count = {v: sum(r["verdict"] == v for r in results) for v in ("PASS", "FAIL", "SKIP")}
-    print("%(PASS)d pass, %(FAIL)d fail, %(SKIP)d skipped" % count)
+    tally = "%(PASS)d pass, %(FAIL)d fail, %(SKIP)d skipped" % count
+    print("\n".join(lines + [tally]))
+    title = "IC setups at Nres %d: %s" % (args.nres, tally)
+    plot(results, outdir, os.path.join(outdir, "ic_setups.pdf"), title, lines)
+    fails = [[r["test"], r["ic"], r.get("N", "-"), r["reason"]] for r in results if r["verdict"] == "FAIL"]
+    report.step_summary("### " + title + ("\n\n" + report.md_table(("setup", "IC", "N", "reason"), fails)
+                                          if fails else ""))
     return 1 if count["FAIL"] else 0
 
 

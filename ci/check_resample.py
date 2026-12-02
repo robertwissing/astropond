@@ -12,7 +12,8 @@ Every stage is measured with glassgen's own SPH density (nsmooth 64) against
 the uniform target: particle count, total mass, density error, minimum pair
 spacing, and the BField aux (split/merge treat it as extensive and must
 conserve its sum; reconstruct transfers it as a field). Writes resample_summary.json and
-resample.png into --out and exits 1 when a check fails.
+resample.pdf (the stage table and a density slice + histogram per stage) into
+--out and exits 1 when a check fails.
 """
 import argparse
 import json
@@ -26,12 +27,13 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG = os.path.join(ROOT, "icgenerator", "glassgen_python")
 SETUP = os.path.join(ROOT, "setupfiles")
-sys.path[:0] = [PKG, SETUP]
+sys.path[:0] = [PKG, SETUP, os.path.dirname(os.path.abspath(__file__))]
 
 import readtipsy as tip                                     # noqa: E402
 from glassgen.kernels import W0, wzero_wc2                  # noqa: E402
 from glassgen.neighbors import NeighborList                 # noqa: E402
 from glassgen.sph_core import density_loop                  # noqa: E402
+import report                                               # noqa: E402
 
 NSMOOTH = 64
 BOX = np.ones(3)
@@ -141,9 +143,7 @@ def check_stage(stage, m, n_want, n_glass, fails):
                          f"{np.abs(flux).max():.2e} per glass particle")
 
 
-def plot(stages, out):
-    import matplotlib
-    matplotlib.use("Agg")
+def plot(stages, pdf):
     import matplotlib.pyplot as plt
     fig, axs = plt.subplots(2, len(stages), figsize=(4 * len(stages), 7.6),
                             gridspec_kw=dict(height_ratios=[1.0, 0.6]))
@@ -161,7 +161,7 @@ def plot(stages, out):
         axs[1, k].set_xlabel(r"$\rho/\rho_0-1$")
     fig.colorbar(sc, ax=axs[0, :].tolist(), shrink=0.8,
                  label=r"$\rho/\rho_0-1$ (slab $|z|<dx/2$)")
-    fig.savefig(out, dpi=110)
+    pdf.savefig(fig)
     plt.close(fig)
 
 
@@ -217,21 +217,31 @@ def main(argv=None):
     if not gs.get("converged"):
         fails.append(f"glass: not converged ({gs.get('stop_reason')})")
 
+    lines, rows = [], []
     for name, (m, _, _) in stages.items():
-        extra = f"  dnoise={m['dnoise']:.4f}" if "dnoise" in m else ""
-        print(f"{name:<12s} N={m['n']:<6d} dM/M={m['mass_rel']:+.1e}  "
-              f"denserr mean/p95/max={m['denserr']:.4f}/{m['denserr_p95']:.4f}/"
-              f"{m['denserr_max']:.4f}  dmin/dx={m['dmin']:.3f}{extra}  "
-              f"({m['seconds']} s)")
-    plot(stages, f"{d}/resample.png")
+        dn = f"{m['dnoise']:.4f}" if "dnoise" in m else ""
+        lines.append(f"{name:<12s} N={m['n']:<6d} dM/M={m['mass_rel']:+.1e}  "
+                     f"denserr mean/p95/max={m['denserr']:.4f}/{m['denserr_p95']:.4f}/"
+                     f"{m['denserr_max']:.4f}  dmin/dx={m['dmin']:.3f}"
+                     f"{'  dnoise=' + dn if dn else ''}  ({m['seconds']} s)")
+        rows.append([name, m["n"], f"{m['mass_rel']:+.1e}",
+                     f"{m['denserr']:.4f} / {m['denserr_p95']:.4f} / {m['denserr_max']:.4f}",
+                     f"{m['dmin']:.3f}", dn, m["seconds"]])
+    verdict = "FAIL" if fails else "ok"
+    lines += [""] + [f"FAIL {f}" for f in fails] + [f"resample check: {verdict}"]
+    print("\n".join(lines))
+    from matplotlib.backends.backend_pdf import PdfPages
+    with PdfPages(f"{d}/resample.pdf") as pdf:
+        report.text_pages(pdf, f"glassresample: {verdict}", lines)
+        plot(stages, pdf)
+    report.step_summary(f"### glassresample: {verdict}\n\n" + report.md_table(
+        ("stage", "N", "dM/M", "denserr mean / p95 / max", "dmin/dx", "dnoise", "s"), rows)
+        + "".join(f"\n- FAIL {f}" for f in fails))
     with open(f"{d}/resample_summary.json", "w") as fh:
         json.dump(dict(nside=args.nside, recon_count=args.recon_count,
                        limits=LIMITS, glass=gs,
                        stages={k: v[0] for k, v in stages.items()},
                        failures=fails), fh, indent=1)
-    for f in fails:
-        print(f"FAIL {f}")
-    print("resample check:", "FAIL" if fails else "ok")
     return 1 if fails else 0
 
 

@@ -34,17 +34,18 @@ jobs:
           cache: pip
           cache-dependency-path: ci/requirements.txt
       - run: pip install -r ci/requirements.txt
+      # ci/annotate.sh turns each failing test into an error annotation
       - name: glassgen
-        run: python -m pytest -q -p no:cacheprovider icgenerator/glassgen_python/tests
+        run: bash ci/annotate.sh python -m pytest -q -rfE -p no:cacheprovider icgenerator/glassgen_python/tests
       - name: sph_interp
         if: ${{ !cancelled() }}
-        run: PYTHONPATH=setupfiles python -m pytest -q -p no:cacheprovider setupfiles/sph_interp/tests
+        run: PYTHONPATH=setupfiles bash ci/annotate.sh python -m pytest -q -rfE -p no:cacheprovider setupfiles/sph_interp/tests
       - name: setupfiles
         if: ${{ !cancelled() }}
-        run: PYTHONPATH=setupfiles python -m pytest -q -p no:cacheprovider setupfiles/tests
+        run: PYTHONPATH=setupfiles bash ci/annotate.sh python -m pytest -q -rfE -p no:cacheprovider setupfiles/tests
       - name: analysis smoke suite
         if: ${{ !cancelled() }}
-        run: bash setupfiles/analysis_smoketests/run.sh
+        run: bash ci/annotate.sh bash setupfiles/analysis_smoketests/run.sh
 
   interp-demo:
     runs-on: ubuntu-24.04

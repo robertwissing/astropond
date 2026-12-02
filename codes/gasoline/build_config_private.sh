@@ -128,6 +128,10 @@ gasoline_profile_for() {
 #                     numerical choices that belong in extra_build_flags.sh, and
 #                     a build that differs only in them is still the same
 #                     capability.
+#   shearingbox       the sliding patch: Hill's equations (Coriolis and tidal
+#                     terms, q = 3/2) and shear-periodic x boundaries, set at
+#                     run time by bPatch, dCentMass, dOrbDist and
+#                     bPatchVerticalGravity in the .param.
 gasoline_module_defines() {
     case "$1" in
         starform)
@@ -138,6 +142,9 @@ gasoline_module_defines() {
             ;;
         turbdriving)
             printf '%s\n' OUTURBDRIVER
+            ;;
+        shearingbox)
+            printf '%s\n' SLIDING_PATCH
             ;;
         *)
             return 1
@@ -166,5 +173,6 @@ Physics modules (bare tokens in the set, or --modules; orthogonal to both):
   starform               -> -DSTARFORM
   starform=divvoff       -> -DSTARFORM -DDIVVOFF
   turbdriving            -> -DOUTURBDRIVER
+  shearingbox            -> -DSLIDING_PATCH
 EOF
 }

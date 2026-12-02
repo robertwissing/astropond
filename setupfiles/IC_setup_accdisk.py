@@ -5,6 +5,15 @@ import IC_fixdens as fixdens
 import IC_smoothlength as smth
 import readtipsy as tip
 
+
+def inverse_cdf(cum, target, grid):
+    """Grid coordinate at which the non-decreasing cumulative cum (sampled on grid) reaches target."""
+    k = np.clip(np.searchsorted(cum, target, side='left'), 1, len(cum) - 1)
+    c0, c1 = cum[k - 1], cum[k]
+    t = np.clip((target - c0)/np.where(c1 > c0, c1 - c0, 1.0), 0.0, 1.0)
+    return grid[k - 1] + t*(grid[k] - grid[k - 1])
+
+
 class setup_accdisk(object):
     dICdensRsmooth = 0.1
     dICdensprofile = 7
@@ -96,14 +105,19 @@ class setup_accdisk(object):
          #self.masszero=1.0
          #cs0 is same as scaleheight h/r and = 1/mach vorb=r**(-q)
          #P=cs0*density*r**(-q)
-         #just cube, icgenerator will do rest
+         # pre-glass seed: just the cube, the glass relaxation does the rest
          dz=1.0
          dy=self.rdisk
          dx=self.rdisk
          distribute.setbound(self,-dx,dx,-dy,dy,-dz,dz)
          deltax = self.dxbound/nx
+         # lattice/random IC: a uniform cylinder of the cube's volume, mapped onto the target below
+         disk = distri in (0, 1) and not self.preglass
+         if disk:
+            dx = dy = 2.0*self.rdisk/np.sqrt(np.pi)
+            self.rcylmax2 = dx*dx
          if distri==0:
-            distribute.setcloseddist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
+            distribute.setcloseddist(self,-dx,dx,-dy,dy,-dz,dz,deltax,periodic=not disk)
          elif distri==1:
             distribute.setrandomdist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
          else:
@@ -112,15 +126,10 @@ class setup_accdisk(object):
             rcyl=np.sqrt(tgdatain[:,1]**2 + tgdatain[:,2]**2)
             hin = tgdatain[:,9];
             fMass = tgdatain[:,0];
-            Hdisk=self.dICdensRsmooth * rcyl**(1.5-self.q);   # H = cs/Omega_K, cs = hr R^-q
-            rhocentral = self.dICdensinner*rcyl**(-p) /(Hdisk*np.sqrt(2*np.pi));   # Sigma ~ R^-p
-            hcentral = (fMass / rhocentral)**(1.0/3.0)
-            ttres = Hdisk / hcentral
-            hedge = (fMass / rhocentral*np.exp(ttres**2/2.0))**(1.0/3.0)
             z_abs = np.abs(tgdatain[:,3])
             mapp = (tgdatain[:,7] > self.dICdensouter) & \
                            (tgdatain[:,1]**2 + tgdatain[:,2]**2 > rinner**2) & \
-                           (z_abs < ttres*Hdisk+hedge)
+                           (z_abs < self.crop_height(rcyl, fMass, p))
             #    (tgdatain[:,1]**2 + tgdatain[:,2]**2 < rdisk**2)
             tgdata=tgdatain[mapp,:]
             #tgdata=tgdatain
@@ -144,7 +153,10 @@ class setup_accdisk(object):
              self.glass_density_table, self.glass_force_table = self.glass_tables(self.mass[0], p, rinner)
              ftab = self.glass_force_table
          else:
-             ftab = self.glass_tables(self.mass[0] if distri in (0, 1) else fMass[0], p, rinner)[1]
+             dtab, ftab = self.glass_tables(self.mass[0] if distri in (0, 1) else fMass[0], p, rinner)
+             if disk:
+                 self.map_to_disk(dtab, self.mass[0], p, rinner, dx, dz)
+                 self.periodic = 0
          self.vphi = self.vphi_from_table(ftab)
 
          for i in range(self.npart):
@@ -222,6 +234,51 @@ class setup_accdisk(object):
               % (len(Rg), len(zg), dR, dz, hedge, hin, zedge))
         return density_table, force_table
 
+    def crop_height(self, R, fmass, p):
+        """|z| the disk IC keeps at radius R: ttres scale heights (z_t) plus the particle spacing there."""
+        Hdisk=self.dICdensRsmooth * R**(1.5-self.q)   # H = cs/Omega_K, cs = hr R^-q
+        rhocentral = self.dICdensinner*R**(-p) /(Hdisk*np.sqrt(2*np.pi))   # Sigma ~ R^-p
+        hcentral = (fmass / rhocentral)**(1.0/3.0)
+        ttres = Hdisk / hcentral
+        hedge = (fmass / rhocentral*np.exp(ttres**2/2.0))**(1.0/3.0)
+        return ttres*Hdisk+hedge
+
+    def map_to_disk(self, table, fmass, p, rinner, Rsrc, zsrc):
+        """Move particles placed uniformly in the cylinder R < Rsrc, |z| < zsrc onto the target table,
+        over the region the glass IC keeps (R > rinner, |z| < crop_height, above the floor): R to the
+        radius enclosing the same mass fraction, |z| to the height holding the same fraction of the
+        column at that R. rho is the target density at the new positions."""
+        (Rg, zg), rho, _ = table
+        dR, dz = Rg[1] - Rg[0], zg[1] - zg[0]
+        live = rho > self.dICdensouter                     # rho falls with |z|: a prefix of each row
+        colz = np.zeros_like(rho)                          # vertical mass per area from the midplane
+        colz[:, 1:] = np.cumsum(0.5*(rho[:, 1:] + rho[:, :-1])*live[:, :-1]*dz, axis=1)
+        top = np.where(live.all(axis=1), len(zg) - 1, np.argmin(live, axis=1))
+        zc = np.minimum(self.crop_height(np.maximum(Rg, 0.5*dR), fmass, p), zg[top])
+        half = np.array([np.interp(zc[j], zg, colz[j]) for j in range(len(Rg))])
+        ring = np.where(Rg > rinner, 4.0*np.pi*Rg*half, 0.0)
+        menc = np.concatenate(([0.0], np.cumsum(0.5*(ring[1:] + ring[:-1])*dR)))
+        i0 = np.searchsorted(menc, 0.0, side='right') - 1  # last node before the disk mass starts
+        x, y, z = (np.asarray(a, dtype=np.float64) for a in (self.x, self.y, self.z))
+        R = inverse_cdf(menc[i0:], (x*x + y*y)/(Rsrc*Rsrc)*menc[-1], Rg[i0:])
+        frac = np.linspace(0.0, 1.0, 1025)
+        zinv = np.array([inverse_cdf(colz[j], frac*half[j], zg) for j in range(len(Rg))])
+        zabs = self.table_at(Rg, frac, zinv, R, np.abs(z)/zsrc)
+        phi = np.arctan2(y, x)
+        self.x, self.y, self.z = R*np.cos(phi), R*np.sin(phi), np.sign(z)*zabs
+        self.rho = self.table_at(Rg, zg, rho, R, zabs)
+
+    @staticmethod
+    def table_at(ax0, ax1, values, a, b):
+        """Bilinear lookup on uniform axes with edge clamping, as glassgen's TableDensity."""
+        t0 = np.clip((a - ax0[0])/(ax0[1] - ax0[0]), 0.0, len(ax0) - 1.0)
+        t1 = np.clip((b - ax1[0])/(ax1[1] - ax1[0]), 0.0, len(ax1) - 1.0)
+        j0 = np.minimum(t0.astype(int), len(ax0) - 2)
+        j1 = np.minimum(t1.astype(int), len(ax1) - 2)
+        f0, f1 = t0 - j0, t1 - j1
+        return (values[j0, j1]*(1 - f0)*(1 - f1) + values[j0, j1 + 1]*(1 - f0)*f1
+                + values[j0 + 1, j1]*f0*(1 - f1) + values[j0 + 1, j1 + 1]*f0*f1)
+
     def vphi_from_table(self, ftab):
         """v_phi per particle from radial balance with the force table the glass is relaxed to:
         v_phi^2 = R (GM R/r^3) + R g_R,table(R, |z|), GM = 1 (the primary at the origin), clipped at 0.
@@ -229,14 +286,7 @@ class setup_accdisk(object):
         x, y, z = (np.asarray(a, dtype=np.float64) for a in (self.x, self.y, self.z))
         R = np.hypot(x, y)
         r = np.sqrt(R*R + z*z)
-        ax0, ax1, g = ftab['ax0'], ftab['ax1'], ftab['gR']
-        t0 = np.clip((R - ax0[0])/(ax0[1] - ax0[0]), 0.0, len(ax0) - 1.0)
-        t1 = np.clip((np.abs(z) - ax1[0])/(ax1[1] - ax1[0]), 0.0, len(ax1) - 1.0)
-        j0 = np.minimum(t0.astype(int), len(ax0) - 2)
-        j1 = np.minimum(t1.astype(int), len(ax1) - 2)
-        f0, f1 = t0 - j0, t1 - j1
-        gR = (g[j0, j1]*(1 - f0)*(1 - f1) + g[j0, j1 + 1]*(1 - f0)*f1
-              + g[j0 + 1, j1]*f0*(1 - f1) + g[j0 + 1, j1 + 1]*f0*f1)
+        gR = self.table_at(ftab['ax0'], ftab['ax1'], ftab['gR'], R, np.abs(z))
         with np.errstate(divide='ignore', invalid='ignore'):
             v2 = np.where(r > 0.0, R*R/r**3 + R*gR, 0.0)
         return np.sqrt(np.maximum(v2, 0.0))

@@ -65,7 +65,7 @@ gasoline_physics_defines() {  # $1 = one set token
     esac
 }
 
-# No physics modules (starform, turbdriving) in the public tree.
+# No physics modules (starform, turbdriving, shearingbox) in the public tree.
 gasoline_module_defines() {
     return 1
 }
@@ -98,6 +98,8 @@ Cooling module (cooling= in the set, or --cooling):
   metal                  -> -DCOOLING_METAL, cooling_metal.o   (default)
 
 Physics modules starform, starform=divvoff, turbdriving -> NOT available.
+shearingbox -> NOT available: the public SLIDING_PATCH has no gas sliding
+boundary (no velocity offsets across the x boundary, no Coriolis kick for gas).
 Select an MHD-capable fork and matching build config, for example
 codes/gasoline/build_config_private.sh.
 EOF

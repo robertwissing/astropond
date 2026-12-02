@@ -1,9 +1,11 @@
-## Setup for ORZAG-TANG
+## Setup for the magnetorotational instability (MRI) shearing box
+from math import erf
 import numpy as np
-import random 
+import random
 import IC_distribute as distribute
 import IC_fixdens as fixdens
 import IC_smoothlength as smth
+import readtipsy as tip
 class setup_mri(object):
     dICdensRsmooth = 0.1
     dICdensprofile = 1
@@ -12,6 +14,8 @@ class setup_mri(object):
     dICdensinner = 1.0 # calculated depending on mass
     dICdensouter = 1.0
     rhoit=0
+    inflow=0
+    ns=64
     npart=0
     ngas=0
     ndark=0
@@ -22,8 +26,11 @@ class setup_mri(object):
     shape=2
     periodic=1
     grav=1
+    cosmo=0
+    molweight=1.0
     deltastep=1.0
     nsteps=200
+    freqout=20
     dmsolunit=1.0
     dkpcunit=1.0
     adi=0
@@ -60,13 +67,18 @@ class setup_mri(object):
     Binvert = 0
     netflux = 0
     H = 1.0
-    glass = 1
+    glass_density_table = None
+    # Shearing box: orbital frequency, shear rate q = -dln(Omega)/dln(R), and
+    # the vertical tidal force (on for the stratified case).
+    shear_omega = 1.0
+    shear_q = 1.5
+    shear_vertical_gravity = 0
     def __init__(self):
         pass
-    def create(self,nx,case,distri=0,vm=0,entry='datafiles/alfvenwave128_preglass.00000'):
+    def create(self,nx,distri=0,vm=0,entry='datafiles/alfvenwave128_preglass.00000',case=2):
          #--setup parameters
-         q=3/2
-         orbvel=1.0
+         q=self.shear_q
+         orbvel=self.shear_omega
          m=4
          #B0=np.sqrt(15)/(8*np.pi*m)
          self.rhozero = 1.0
@@ -135,7 +147,8 @@ class setup_mri(object):
              self.Binazi = 0
              self.netflux = 1
              beta=400
-             
+         self.shear_vertical_gravity = self.stratified
+
          if self.adiabatic==1:
                  cs=np.sqrt(self.gamma)
                  gam1=self.gamma-1
@@ -152,26 +165,42 @@ class setup_mri(object):
              
          distribute.setbound(self,xmin,-xmin,ymin,-ymin,-dz,dz)
          deltax = self.dxbound/nx
-         distribute.setcloseddist(self,xmin,-xmin,ymin,-ymin,-dz,dz,deltax)
-         self.npart=len(self.x)
-         totmass = self.rhozero*self.dxbound*self.dybound*self.dzbound
-         print('npart = ',self.npart)
-         print("totmass ",totmass)
-         self.mass = [totmass/self.npart]*self.npart
-         print('npart = ',self.npart, 'mass = ', self.mass[1])
          if self.stratified==1:
-             fixdens.set_density_profile(self,-dz,dz,1,icoord=2)
-         
+             # Gaussian profile in z: the stretch map's input and, as an |z|
+             # table, the glass relaxer's target
+             zgrid = np.linspace(-dz,dz,20001)
+             self.glass_density_table = (zgrid[10000:].copy(),self.getrho(zgrid[10000:]),'z')
+         if distri==0:
+             distribute.setcloseddist(self,xmin,-xmin,ymin,-ymin,-dz,dz,deltax)
+         elif distri==1:
+             distribute.setrandomdist(self,xmin,-xmin,ymin,-ymin,-dz,dz,deltax)
+         else:
+             tgdata,tddata,tsdata,data_header,time=tip.readtipsy(entry);
+             self.x=tgdata[:,1]
+             self.y=tgdata[:,2]
+             self.z=tgdata[:,3]
+         if self.stratified==1 and distri!=2 and not self.preglass:
+             # a glass arrives relaxed in the profile; the pre-glass seed stays uniform
+             fixdens.set_density_profile(self,-dz,dz,rhotab=self.getrho(zgrid),xtab=zgrid,icoord=2)
          self.npart=len(self.x)
          self.ngas=self.npart
-         totmass = self.rhozero*self.dxbound*self.dybound*self.dzbound
+         self.rho=[self.getrhoi(i) for i in range(self.npart)]
+         if self.stratified==1:
+             totmass = self.rhozero*self.H*np.sqrt(2*np.pi)*erf(dz/(np.sqrt(2)*self.H))*self.dxbound*self.dybound
+         else:
+             totmass = self.rhozero*self.dxbound*self.dybound*self.dzbound
          self.mass = [totmass/self.npart]*self.npart
-         print('npart = ',self.npart, 'mass = ', self.mass[1])
-         self.h=smth.getsmooth(self,200)
-         print(self.h/deltax)
+         if vm==1:
+             print("Varying masses -> ONLY FOR RAND + RELAXING TO GLASS");
+             for i in range(0,self.npart,2):
+                 dmrat=0.25*self.mass[i]*np.random.rand()
+                 self.mass[i]=self.mass[i]+dmrat
+                 self.mass[i+1]=self.mass[i+1]-dmrat
+         print('npart = ',self.npart,' particle mass = ',self.mass[0],' total mass = ',totmass)
+         self.h=smth.getsmooth(self,self.ns)
 
          for i in range(self.npart):
-             if self.glass == 1:
+             if self.preglass:
                  self.Bx.append(0.)
                  self.By.append(0.)
                  self.Bz.append(0.)
@@ -199,8 +228,8 @@ class setup_mri(object):
                      self.u.append(cs/(gam1))
                  else:
                      self.u.append(uzero)
-                 rand= random.uniform(-5.3,5.3)
-                 rand2= random.uniform(-5.3,5.3)
+                 rand= random.uniform(-0.01*cs,0.01*cs)
+                 rand2= random.uniform(-0.01*cs,0.01*cs)
                  self.vx.append(rand)
                  self.vy.append(-q*orbvel*self.x[i])
                  self.vz.append(rand2)

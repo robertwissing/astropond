@@ -78,10 +78,20 @@ class setup_evrard(object):
          distribute.setbound(self,-dx,dx,-dy,dy,-dz,dz)
          deltax = self.dxbound/nx
          print('DISTRI: ',distri)
-         if distri==0:
-             distribute.setcloseddist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
-         elif distri==1:
-            distribute.setrandomdist(self,-dx,dx,-dy,dy,-dz,dz,deltax)            
+         if self.preglass:
+             # seed of the glass relaxation: the whole box, uniformly
+             distribute.setrandomdist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
+         elif distri in (0, 1):
+             # Fill r < R uniformly, then move each particle radially to the
+             # radius enclosing the same mass fraction of the 1/(r+eps) profile.
+             self.rmax2 = self.R**2
+             if distri==0:
+                 distribute.setcloseddist(self,-dx,dx,-dy,dy,-dz,dz,deltax,periodic=False)
+             else:
+                 distribute.setrandomdist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
+             rtab = np.linspace(0.0, self.R, 10001)
+             fixdens.set_density_profile(self, 0.0, self.R, rhotab=self.getrho_vec(rtab), xtab=rtab,
+                                         igeom=fixdens.igeom_spherical, icoord=0)
          else:
             tgdatain,tddata,tsdata,data_header,time=tip.readtipsy(entry);
             Rpart = np.sqrt(tgdatain[:,1]*tgdatain[:,1]+tgdatain[:,2]*tgdatain[:,2]+tgdatain[:,3]*tgdatain[:,3])

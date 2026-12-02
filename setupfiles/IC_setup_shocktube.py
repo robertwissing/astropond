@@ -113,12 +113,10 @@ class setup_shocktube(object):
              totmass          = volume*self.leftstate[0]
              npart=len(self.x)
              masspart = totmass/npart
-             # (closepacked) now adjust spacing on right hand side to get correct density given the particle mass
+             # right half: as many equal-mass particles as its state density needs
              volume  = np.prod(xmaxright - xminright)
              totmass2 = volume*self.rightstate[0]
-             [ny,nz]=distribute.get_ny_nz_closepacked(dxright,xminright[1],xmaxright[1],xminright[2],xmaxright[2])
-             dxright = (xmaxright[0] - xminright[0])/((totmass2/masspart)/(ny*nz))
-             distrifunc(self,xminright[0], xmaxright[0], xminright[1], xmaxright[1],xminright[2], xmaxright[2], dxright) # set right half
+             self.fill_stretched(distrifunc, xminright, xmaxright, totmass2/masspart, dxright)
              self.npart=len(self.x)
              self.ngas=self.npart
              self.mass = [(totmass+totmass2)/self.npart]*self.npart
@@ -200,7 +198,23 @@ class setup_shocktube(object):
                 self.By.append(self.leftstate[6])
                 self.Bz.append(self.leftstate[7])
 
-        
+    def fill_stretched(self, distrifunc, lo, hi, ntarget, delta):
+        """Fill the box lo..hi with about ntarget particles: the placement's own y/z rows at
+        spacing delta, and as many x columns as ntarget needs, stretched in x to the box."""
+        n0 = len(self.x)
+        # one x column (a 1.25*delta slab) gives the placement's particles per column
+        distrifunc(self, lo[0], lo[0] + 1.25*delta, lo[1], hi[1], lo[2], hi[2], delta)
+        ncross = len(self.x) - n0
+        for a in (self.x, self.y, self.z, self.rho):
+            del a[n0:]
+        ncol = max(1, int(round(ntarget/ncross)))
+        # the quarter-spacing margin keeps ncol columns under rounding (lattices) and truncation (random)
+        width = (ncol + 0.25)*delta
+        distrifunc(self, lo[0], lo[0] + width, lo[1], hi[1], lo[2], hi[2], delta)
+        stretch = (hi[0] - lo[0])/width
+        for i in range(n0, len(self.x)):
+            self.x[i] = lo[0] + (self.x[i] - lo[0])*stretch
+
     def adjust_shock_boundaries(self,xleft,xright,dxleft):
             vxleft=self.leftstate[2]
             vxright=self.rightstate[2]

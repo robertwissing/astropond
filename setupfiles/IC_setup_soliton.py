@@ -4,7 +4,7 @@ with the glass relaxation method. A small (1e-3) constant was added to the densi
 density is not exactly zero.
 
 If choosing random pre-ICs, glass relaxation is done to fit these to the desired density profile (recommended approach).
-Lattice pre-ICs are not supported (no spherical lattice stretch map): use random (1) or glass (2).
+Lattice (0) and random (1) ICs are placed directly by IC_distribute.place_floor_and_peak.
 
 Cases (-a):
   0  the static Gaussian core above (default). Original setup: Ida Martine Brynjulfsen.
@@ -284,13 +284,13 @@ class setup_soliton(object):
         deltax = self.dxbound / nx 
 
         # Generate particle IC distribution
-        if distri == 0:
-            # IC_fixdens.coord_transform has no spherical mapping (igeom=3), so a
-            # lattice cannot be stretched to this radial profile: relax a glass.
-            raise NotImplementedError('spherical lattice stretching is not supported; '
-                                      'use distrib 1 (random) or 2 (glass)')
-        elif distri == 1:
-            distribute.setrandomdist(self, self.xleft, self.xright, ymin, ymax, zmin, zmax, deltax)          
+        if self.preglass:
+            # seed of the glass relaxation: the whole box, uniformly
+            distribute.setrandomdist(self, self.xleft, self.xright, ymin, ymax, zmin, zmax, deltax)
+        elif distri in (0, 1):
+            x = distribute.place_floor_and_peak(self, nx, distri)
+            self.x, self.y, self.z = x[:, 0], x[:, 1], x[:, 2]
+            self.rho = self.getrho_vec(np.linalg.norm(x, axis=1))
         else:
             print('You chose to rebuild the final IC from a glass relaxed IC file.')
             tgdatain, tddata, tsdata, data_header, time = tip.readtipsy(entry)
@@ -343,12 +343,10 @@ class setup_soliton(object):
 
     def create_groundstate(self, nx, distri, vm, entry, case, D, v, eos=0):
         """Cases 2-5, with the settings of the runs checked against the Schroedinger-Poisson reference: a sphere
-        cut from a uniform glass cube [-1/2, 1/2]^3 (nx per side), mapped radially so that M(<r')/M(<RT rc) = (r/R0)^3;
-        constant softening, half the core interparticle spacing; dTheta 0.5, dDelta DDELTA."""
+        cut from a uniform (glass, lattice or random) cube [-1/2, 1/2]^3 (nx per side), mapped radially so that
+        M(<r')/M(<RT rc) = (r/R0)^3; constant softening, half the core interparticle spacing; dTheta 0.5, dDelta DDELTA."""
         if vm != 0:
             raise NotImplementedError("Variable particle masses have not been implemented.")
-        if distri == 0:
-            raise NotImplementedError('soliton cases 2-4 map a sphere cut from a uniform glass: use distrib 2 (or 1)')
         R0 = 0.5
         distribute.setbound(self, -R0, R0, -R0, R0, -R0, R0)
         self.dICdensprofile = 1       # the glass target is uniform (the pre-glass box is forced periodic)
@@ -356,8 +354,11 @@ class setup_soliton(object):
         self.dtheta = 0.5
         self.deltastep = DDELTA
         self.nsteps, self.freqout = run_length(case, D, v)
-        if distri == 1:
-            distribute.setrandomdist(self, -R0, R0, -R0, R0, -R0, R0, self.dxbound / nx)
+        if distri in (0, 1):
+            if distri == 0:
+                distribute.setcloseddist(self, -R0, R0, -R0, R0, -R0, R0, self.dxbound / nx)
+            else:
+                distribute.setrandomdist(self, -R0, R0, -R0, R0, -R0, R0, self.dxbound / nx)
             x = np.column_stack((self.x, self.y, self.z)).astype(float)
         else:
             x = tip.readtipsy(entry)[0][:, 1:4].astype(float)

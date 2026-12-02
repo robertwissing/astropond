@@ -124,12 +124,19 @@ class setup_polytrope(object):
          distribute.setbound(self,-dx,dx,-dy,dy,-dz,dz)
          deltax = self.dxbound/nx
          print('DISTRI: ',distri)
-         if distri==0:
-             print("DOES NOT WORK WITH LATTICE SETUP AT THE MOMENT (add stretch mapping)")
-             exit
-             distribute.setcloseddist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
-         elif distri==1:
-            distribute.setrandomdist(self,-dx,dx,-dy,dy,-dz,dz,deltax)            
+         if self.preglass:
+             # seed of the glass relaxation: the whole box, uniformly
+             distribute.setrandomdist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
+         elif distri in (0, 1):
+             # Fill r < R uniformly, then move each particle radially to the
+             # radius enclosing the same mass fraction of the Lane-Emden profile.
+             self.rmax2 = R**2
+             if distri==0:
+                 distribute.setcloseddist(self,-dx,dx,-dy,dy,-dz,dz,deltax,periodic=False)
+             else:
+                 distribute.setrandomdist(self,-dx,dx,-dy,dy,-dz,dz,deltax)
+             fixdens.set_density_profile(self, 0.0, R, rhotab=densities, xtab=r_values,
+                                         igeom=fixdens.igeom_spherical, icoord=0)
          else:
             tgdatain,tddata,tsdata,data_header,time=tip.readtipsy(entry);
             Rpart = np.sqrt(tgdatain[:,1]*tgdatain[:,1]+tgdatain[:,2]*tgdatain[:,2]+tgdatain[:,3]*tgdatain[:,3])

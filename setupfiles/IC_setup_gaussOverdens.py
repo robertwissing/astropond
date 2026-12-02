@@ -1,7 +1,7 @@
 """
 Setup for the 3D Gaussian overdensity test from Nori & Baldi (2018).
 If choosing random pre-ICs, glass relaxation is done to fit these to the desired density profile (recommended approach).
-Lattice pre-ICs are not supported (no spherical lattice stretch map): use random (1) or glass (2).
+Lattice (0) and random (1) ICs are placed directly by IC_distribute.place_floor_and_peak.
 
 Original setup: Ida Martine Brynjulfsen.
 """
@@ -122,13 +122,13 @@ class setup_gaussOverdens(object):
         deltax = self.dxbound / nx 
 
         # Generate particle IC distribution
-        if distri == 0:
-            # IC_fixdens.coord_transform has no spherical mapping (igeom=3), so a
-            # lattice cannot be stretched to this radial profile: relax a glass.
-            raise NotImplementedError('spherical lattice stretching is not supported; '
-                                      'use distrib 1 (random) or 2 (glass)')
-        elif distri == 1:
-            distribute.setrandomdist(self, self.xleft, self.xright, ymin, ymax, zmin, zmax, deltax)          
+        if self.preglass:
+            # seed of the glass relaxation: the whole box, uniformly
+            distribute.setrandomdist(self, self.xleft, self.xright, ymin, ymax, zmin, zmax, deltax)
+        elif distri in (0, 1):
+            x = distribute.place_floor_and_peak(self, nx, distri)
+            self.x, self.y, self.z = x[:, 0], x[:, 1], x[:, 2]
+            self.rho = self.getrho_vec(np.linalg.norm(x, axis=1))
         else:
             print('You chose to rebuild the final IC from a glass relaxed IC file.')
             tgdatain, tddata, tsdata, data_header, time = tip.readtipsy(entry)

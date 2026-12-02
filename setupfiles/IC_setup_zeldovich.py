@@ -4,6 +4,7 @@ import random
 import IC_distribute as distribute
 import IC_fixdens as fixdens
 import IC_smoothlength as smth
+import readtipsy as tip
 # The pancake is Einstein-de Sitter, so it shares setup_cosmowave's Friedmann
 # solution rather than carrying a second copy of it.
 from IC_setup_cosmowave import eds_time
@@ -120,41 +121,56 @@ class setup_zeldovich(object):
          print("pressure ",przero, "beta ",beta ,'B0 ',B0,'uzero',uzero)
          distribute.setbound(self,xmin,-xmin,ymin,-ymin,zmin,-zmin)
          deltax = self.dxbound/nx
-         distribute.setcubicdist(self,xmin,-xmin,ymin,-ymin,zmin,-zmin,deltax)
-         
-         self.npart=len(self.x)
-         totmass = self.rhozero*self.dxbound*self.dybound*self.dzbound
-         print('npart = ',self.npart)
-         print("totmass ",totmass)
-         self.mass = [totmass/self.npart]*self.npart
-         print('npart = ',self.npart, 'mass = ', self.mass[1])
+         # x(q) = q - A sin(kq)/k maps [-L/2, L/2] onto itself monotonically, so
+         # (x(q), rho(q)) tabulates the target density in x for the glass relaxer
+         qgrid = np.linspace(xmin,-xmin,20001)
+         self.glass_density_table = (self.displace(qgrid), self.rho_lagrangian(qgrid), 'signed_x')
+         if self.preglass:
+             # seed of the glass relaxation, which relaxes it into the table
+             distribute.setrandomdist(self,xmin,-xmin,ymin,-ymin,zmin,-zmin,deltax)
+             q = np.asarray(self.x, dtype=float)
+         elif distri in (0, 1):
+             # unperturbed positions q from the requested placement, then displaced
+             if distri==1:
+                 distribute.setrandomdist(self,xmin,-xmin,ymin,-ymin,zmin,-zmin,deltax)
+             else:
+                 distribute.setcubicdist(self,xmin,-xmin,ymin,-ymin,zmin,-zmin,deltax)
+             q = np.asarray(self.x, dtype=float)
+             self.x = self.displace(q)
+         else:
+             # a glass relaxed into the profile: recover q from x by Newton iteration
+             tgdata = tip.readtipsy(entry)[0]
+             self.x = np.asarray(tgdata[:,1], dtype=float).copy()
+             self.y = np.asarray(tgdata[:,2], dtype=float).copy()
+             self.z = np.asarray(tgdata[:,3], dtype=float).copy()
+             q = self.x.copy()
+             for _ in range(50):
+                 dq = (self.displace(q) - self.x)/(1. - self.A*np.cos(self.k*q))
+                 q -= dq
+                 if np.max(np.abs(dq)) < 1e-14:
+                     break
+
          self.npart=len(self.x)
          self.ngas=self.npart
          totmass = self.rhozero*self.dxbound*self.dybound*self.dzbound
          self.mass = [totmass/self.npart]*self.npart
          print('npart = ',self.npart, 'mass = ', self.mass[1])
-         # Per-particle initial h, the 200-neighbour guess every other setup
-         # (setup_cosmowave included) uses.  The scalar that stood here is not a
-         # per-particle array, so the tipsy column_stack could never be built.
+         self.rho = self.rho_lagrangian(q)
          self.h=smth.getsmooth(self,200)
-         print(self.h/deltax)
-         for i in range(self.npart):
-                     self.Bx.append(0.)
-                     self.By.append(B0)
-                     self.Bz.append(0.) 
-                     #self.rho[i]=self.rhozero/(1.-self.A*np.cos(self.k*self.x[i]))
-                     #self.u.append(Ti*(self.rho[i]/self.rhozero)**(2./3.))
-                     self.u.append(uzero)
-                     #self.vx.append(A3peak*np.sin(self.k*self.x[i]))
-                     self.vx.append(-H0*self.A2*np.sin(self.k*self.x[i])/self.k) #used before
-                     #self.vx.append(-H0*np.sin(self.k*self.x[i])/self.k)
-                     #self.vx.append(-(1+zi)*H0*np.sin(self.k*self.x[i])/self.k)
-                     #self.vx.append(0.0)
-                     self.vy.append(0.0)
-                     self.vz.append(0.0)
-                     self.x[i]=self.x[i]-self.A*np.sin(self.k*self.x[i])/self.k #used before
-             
-        
+         self.u = np.full(self.npart, uzero)
+         self.vx = -H0*self.A2*np.sin(self.k*q)/self.k
+         self.vy = np.zeros(self.npart)
+         self.vz = np.zeros(self.npart)
+         self.Bx = np.zeros(self.npart)
+         self.By = np.full(self.npart, B0)
+         self.Bz = np.zeros(self.npart)
+
+    def displace(self,q):
+        return q - self.A*np.sin(self.k*q)/self.k
+
+    def rho_lagrangian(self,q):
+        return self.rhozero/(1. - self.A*np.cos(self.k*q))
+
     def getrhoi(self,i):
         if(self.stratified==1):
             return self.rhozero/(1-self.A*np.cos(self.k*self.x[i]))

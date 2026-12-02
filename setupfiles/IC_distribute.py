@@ -410,3 +410,43 @@ def checkboundary(D,xi,yi,zi,xcentre,ycentre,zcentre):
             return True
         else:
             return False
+
+
+def place_floor_and_peak(D, nx, distri):
+    """Lattice (distri 0) or random (1) positions (N x 3) for the radial profile D.getrho_vec in the cube
+    [-h, h]^3, h = D.dxbound / 2, as many particles as a uniform fill at spacing D.dxbound / nx. The profile is a
+    uniform floor rho(h) plus a peak rho(r) - rho(h) inside r < h. The floor fills the cube uniformly; the peak's
+    share of the particles fills a sphere uniformly and is moved radially, each particle to the radius enclosing
+    the same fraction of the peak's mass. (One stretched sphere for the whole profile cannot hold the floor of the
+    cube corners, and spreads the floor inside the sphere from its outermost layers.)"""
+    from scipy.integrate import cumulative_trapezoid
+    h = 0.5 * D.dxbound
+    rtab = np.linspace(0.0, h, 10001)
+    rhof = D.getrho(h)
+    Mpk = cumulative_trapezoid(4 * np.pi * rtab**2 * (D.getrho_vec(rtab) - rhof), rtab, initial=0)
+    fpk = Mpk[-1] / (Mpk[-1] + rhof * D.dxbound**3)
+    if distri == 0:
+        dfl = D.dxbound / nx / (1 - fpk)**(1 / 3)
+        setcloseddist(D, -h, h, -h, h, -h, h, dfl)
+        floor = np.column_stack((D.x, D.y, D.z))
+        npk = int(round(fpk / (1 - fpk) * len(floor)))
+        # the npk sites nearest the centre of a sphere lattice of about twice as many
+        D.x, D.y, D.z, D.rho = [], [], [], []
+        D.rmax2 = h * h
+        setcloseddist(D, -h, h, -h, h, -h, h, dfl * (len(floor) * np.pi / 6 / (2 * npk + 20))**(1 / 3),
+                                 periodic=False)
+        x = np.column_stack((D.x, D.y, D.z))
+        r = np.linalg.norm(x, axis=1)
+        o = np.argsort(r, kind='stable')
+        redge = 0.5 * (r[o[npk - 1]] + r[o[npk]])
+        x, r = x[o[:npk]], r[o[:npk]]
+    else:
+        n = int(nx)**3
+        npk = int(round(fpk * n))
+        floor = np.random.uniform(-h, h, (n - npk, 3))
+        x = np.random.normal(size=(npk, 3))
+        r = h * np.random.rand(npk)**(1 / 3)
+        x *= (r / np.linalg.norm(x, axis=1))[:, None]
+        redge = h
+    rnew = np.interp((r / redge)**3 * Mpk[-1], Mpk, rtab)
+    return np.vstack((floor, x * (rnew / np.maximum(r, 1e-30))[:, None]))

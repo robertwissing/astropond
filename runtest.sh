@@ -46,7 +46,7 @@ RAMSESICMODE="amr"
 
 # --- RUNPHYSICS capability matrix ----------------------------------------------
 # RUNPHYSICS is a SET of capability tokens, not one enumerated label. A BARE
-# token (hydro|mhd|grav|starform|turbdriving) is a boolean capability; a key=value
+# token (hydro|mhd|grav|starform|turbdriving|shearingbox) is a boolean capability; a key=value
 # token (eos=barotropic, cooling=metal, starform=divvoff) picks one value on a
 # named axis. Each setup_<test>() declares the set its test needs and the gate
 # below refuses, before any IC is built, whatever the chosen code is not WIRED
@@ -71,7 +71,7 @@ RAMSESICMODE="amr"
 # validated PKDGRAV3 SPH-MHD, a second code with star formation or OU driving,
 # ...). `runtest.sh support` prints this table.
 declare -a SUPPORT
-SUPPORT[0]="hydro mhd grav starform starform=divvoff turbdriving cooling=none|metal eos=adiabatic|barotropic|isor"
+SUPPORT[0]="hydro mhd grav starform starform=divvoff turbdriving shearingbox cooling=none|metal eos=adiabatic|barotropic|isor"
                                       # Gasoline    (gasolinemhd; verified)
 SUPPORT[1]="hydro mhd grav turbdriving fdm"   # ChaNGa      (--enable-mhd; turbdriving: --enable-turbdriving, turbulence_driving branch only; fdm: --enable-fdm, private MHD-TP profile only)
 SUPPORT[2]="hydro grav"               # SPH-EXA     (converter sets gravConstant=1/open box on bDoGravity; --prop std Barnes-Hut)
@@ -1422,13 +1422,13 @@ setup_zeldovich() {
     EXTRACONDIC="$Lboxinkpc $zi "
     EXTRACONDRUN=" "
     prefile_extra="L$(fmt "${Lboxinkpc}")zi$(fmt "${zi}")"
-    glassfile_extra="${GLASSNAME}"
+    glassfile_extra="zi$(fmt "${zi}")${GLASSNAME}"
     runname_extra="L$(fmt "${Lboxinkpc}")zi$(fmt "${zi}")"
 }
 
 # Function for magnetorotational instability (MRI) setup with generic parameters
 setup_mri() {
-    RUNPHYSICS="mhd"
+    RUNPHYSICS="mhd shearingbox"
     # Set default values if not specified
     case=${args[0]:-2}
     echo "Using settings for MRI:"
@@ -1443,7 +1443,7 @@ setup_mri() {
 
 # Function for Magnetized advection loop with shear setup with generic parameters
 setup_mhdloopshear() {
-    RUNPHYSICS="mhd"
+    RUNPHYSICS="mhd shearingbox"
     rhodiff=${args[0]:-1.0}
     # Set default values if not specified
     echo "Using settings for Magnetized Advection Loop with shear:"
@@ -1644,7 +1644,7 @@ setup_powerlawring() {
     # the proven M20/table mass closure wherever an envelope runs.
     # "slab2r6dx" is the z period rule -- half period = 2*sqrt(6) particle
     # spacings, the suite's thin-box convention (orzag, gresho, currentsheet,
-    # khslab, taylorgreen, noh, square, mhddivtest) -- and must track
+    # taylorgreen, noh, square, mhddivtest) -- and must track
     # SLAB_HALF_HEIGHT_SPACINGS in IC_setup_powerlawring.py.  The VALUE is not
     # part of the tag because it is a function of nx, which the
     # "<testsim><nx>_" filename prefix already carries: the same rule at a

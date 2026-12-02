@@ -1,0 +1,52 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  MPLBACKEND: Agg
+  NUMBA_NUM_THREADS: "4"
+  OMP_NUM_THREADS: "4"
+  NUMBA_CACHE_DIR: /tmp/numba_cache
+  PYTHONDONTWRITEBYTECODE: "1"
+  GASOLINE_DIR: ""
+  CHANGA_DIR: ""
+
+jobs:
+  ic-setups:
+    # every IC_createsetup setup as FCC, cubic and random ICs: the particles'
+    # SPH density against the density the setup wrote
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          cache: pip
+          cache-dependency-path: ci/requirements.txt
+      - run: pip install -r ci/requirements.txt
+      - name: check
+        # left out: planetcollision needs target/impactor files; coldkeplerian
+        # and mhdbalsaravortex are unmaintained
+        run: |
+          python ci/check_ic_setups.py --nres 32 --jobs 4 --out ci_out/ic_setups/nres32 \
+            --exclude planetcollision,coldkeplerian,mhdbalsaravortex,accdisk
+      - name: check accdisk
+        # at Nres 32 the disk has ~3 particles per column, too few to resolve it
+        if: ${{ !cancelled() }}
+        run: python ci/check_ic_setups.py --nres 128 --jobs 3 --tests accdisk --out ci_out/ic_setups/nres128
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ic-setups
+          path: |
+            ci_out/ic_setups/*/ic_setups.json
+            ci_out/ic_setups/*/ic_setups.pdf
+            ci_out/ic_setups/*/*.log

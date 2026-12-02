@@ -386,4 +386,15 @@ def coord_transform(xin,yin,zin,itypein,itypeout):
         xout = np.sqrt(xin*xin+yin*yin)
         yout = np.arctan2(yin,xin) # phi
         zout = zin # z
+    #input cart output sph r,theta,phi (theta from +z)
+    if (itypein==1 and itypeout==3):
+        rcyl = np.sqrt(xin*xin+yin*yin)
+        xout = np.sqrt(rcyl*rcyl+zin*zin)
+        yout = np.arctan2(rcyl,zin) # theta
+        zout = np.arctan2(yin,xin) # phi
+    #input sph output cart r,theta,phi -> x,y,z
+    if (itypein==3 and itypeout==1):
+        xout = xin*np.sin(yin)*np.cos(zin)
+        yout = xin*np.sin(yin)*np.sin(zin)
+        zout = xin*np.cos(yin)
     return xout,yout,zout

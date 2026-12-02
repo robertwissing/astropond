@@ -84,11 +84,23 @@ def createparamfile(filename,sim,glasssetup,setup_case):
         # cannot simply be appended to an adiabatic .param.
         f.write('bGasCooling \t = 1 \n')
         f.write('dConstGamma \t = '+ str(gamma) + ' \n')
-    if(grav==1):
+    shear_omega=getattr(sim,'shear_omega',None) if glasssetup==0 else None
+    if(grav==1 or shear_omega is not None):
         f.write('bDoGravity \t = 1 \n')
         f.write('dhMinOverSoft \t = 0.1 \n')
     else:
         f.write('bDoGravity \t = 0 \n')
+    if shear_omega is not None:
+        # Shearing box (gasoline -DSLIDING_PATCH): Omega = sqrt(dCentMass/dOrbDist^3)
+        # and q = 3/2 is built into its Hill equations. The Coriolis and tidal
+        # terms are applied in the gravity step, so gravity is on and
+        # self-gravity off.
+        assert sim.shear_q == 1.5, "gasoline's sliding patch is Keplerian, q = 3/2"
+        f.write('bPatch \t = 1 \n')
+        f.write('dCentMass \t = ' + str(shear_omega**2) + ' \n')
+        f.write('dOrbDist \t = 1.0 \n')
+        f.write('bPatchVerticalGravity \t = ' + str(sim.shear_vertical_gravity) + ' \n')
+        f.write('bDoSelfGravity \t = 0 \n')
     if(setup_case=="turbbox" and glasssetup==0):
         # OUTURBDRIVER is a compile-time feature, but all of its physical and
         # reproducibility controls are runtime parameters.  StEnergy is the

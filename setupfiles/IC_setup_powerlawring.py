@@ -113,7 +113,7 @@ FIELD_REFERENCE_RADIUS = 1.0
 # classic Keplerian-ring test without thinning the slab.
 #
 # It is kept MINIMAL and tied to the resolution, the rule every other thin-box
-# test in this suite uses -- orzag, gresho, currentsheet, khslab, taylorgreen,
+# test in this suite uses -- orzag, gresho, currentsheet, taylorgreen,
 # noh, square and mhddivtest all set their half-thickness to 2*sqrt(6)*dx.  A
 # FIXED thickness spends particles on depth the test does not use: 0.3 was
 # about right at nx=64 but is twice the needed depth at nx=128 and four times

@@ -1,0 +1,34 @@
+# Warning bounds for each core row's analysis metrics (ci/code_report.py):
+# a value outside them warns, it never fails the job.
+# Columns (tab-separated, "-" = none):
+#   id      ci/matrix.tsv row
+#   metric  key the analysis records (setupfiles IC_analysis_framework.record_metric)
+#   min     the value must be >= min
+#   max     |value| must be <= max
+#   codes   CODE_LABELs (runtest.sh support) this line is for; "-" = every code.
+#           A line naming the code replaces the "-" line of the same row and metric.
+# L1 errors: max = 3x the median over the codes, rounded up, so one code far
+# from the rest warns; energy drift: |dE_tot| <= 5%.
+id	metric	min	max	codes
+sedov	L1_rho	-	0.64	-
+sedov	L1_v_r	-	1.9	-
+sedov	L1_P	-	13	-
+sedov	L1_logA	-	12	-
+sedov	L1_logu	-	12	-
+sedov	dE_tot	-	0.05	-
+noh	L1_rho	-	4.7	-
+noh	L1_v_r	-	0.085	-
+noh	L1_P	-	0.55	-
+noh	L1_u	-	0.043	-
+gresho	L1_v_phi_t1	-	0.28	-
+gresho	L1_v_phi_t3	-	0.54	-
+shocktube-a1	L1_rho	-	0.063	-
+shocktube-a1	L1_vx	-	0.13	-
+shocktube-a1	L1_P	-	0.06	-
+orzag-a1	dE_tot	-	0.05	-
+alfven	L1_B_orth	-	0.18	-
+alfven	L1_v_orth	-	0.18	-
+evrard	L1_logrho	-	0.1	-
+evrard	L1_v_r	-	0.21	-
+evrard	L1_logA	-	0.19	-
+evrard	dE_tot	-	0.05	-

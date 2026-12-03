@@ -42,6 +42,7 @@ from IC_analysis_framework import (
     Param, standalone_cli, find_reference,
     RenderSpec, render_panels,
     select_at_time, binned_profile, series_from_log_or_snapshots,
+    record_metric,
 )
 from IC_analysis_general import (
     loaddata, read_tufac,
@@ -259,12 +260,15 @@ def plot_profiles(inputs, labels, t, ref, save=None, reg_ref=None):
         if "rho" in ref:
             l1 = l1_vs_ref(r, rho, ref["rho"], vol, logx=True, logspace=True)
             bits.append(f"L1(log rho)={l1:.3g}")
+            record_metric("L1_logrho", l1)
         if "vel" in ref:
             l1 = l1_vs_ref(r, v_r, ref["vel"], vol, logx=True, logspace=False)
             bits.append(f"L1(v_r)={l1:.3g}")
+            record_metric("L1_v_r", l1)
         if "entrop" in ref:
             l1 = l1_vs_ref(r, entropy, ref["entrop"], vol, logx=True, logspace=True)
             bits.append(f"L1(log A)={l1:.3g}")
+            record_metric("L1_logA", l1)
         print(f"evrard[{lab}]: " + "  ".join(bits[1:]) + f"  (t={tt:.4g})")
         l1_lines.append("  ".join(bits))
 
@@ -349,6 +353,7 @@ def plot_energy_vs_time(inputs, labels, save=None, ref_table=None):
         drift = (et[-1] - et[0]) / abs(et[0]) if et[0] else float("nan")
         print(f"evrard[{lab}]: E_tot {et[0]:.4g}->{et[-1]:.4g} "
               f"(drift {100*drift:+.2f}%)  from {source}")
+        record_metric("dE_tot", drift)
     ax.axhline(0.0, color="0.7", lw=0.8)
     ax.set_xlabel("t")
     ax.set_ylabel("energy")

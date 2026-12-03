@@ -1143,6 +1143,11 @@ def run_cli(test, param_spec, analyze, analytic, metrics, description="",
     if not results:
         print("No data to plot; exiting.", file=sys.stderr)
         sys.exit(1)
+    for met in metrics:
+        series = results[0][1].get(met.key)
+        if series is not None and len(series):
+            record_metric(f"{met.key}_first", series[0])
+            record_metric(f"{met.key}_last", series[-1])
 
     # Resolve the render field-map specs once (a single spec, a list, or a
     # callable spec(params) -> spec | list | None). Reused for blessing render
@@ -1264,6 +1269,22 @@ def emit_warning(title, message):
     print(f"WARNING [{title}]: {message}", file=sys.stderr)
     if os.environ.get("GITHUB_ACTIONS") == "true":
         print(f"::warning title={title}::{message}")
+
+
+def record_metric(key, value):
+    """Store one number under `key` in the JSON file ANALYSIS_METRICS_JSON names
+    (no-op when unset); CI checks these against per-test bounds."""
+    path = os.environ.get("ANALYSIS_METRICS_JSON")
+    if not path:
+        return
+    import json
+    data = {}
+    if os.path.isfile(path):
+        with open(path) as fh:
+            data = json.load(fh)
+    data[key] = float(value)
+    with open(path, "w") as fh:
+        json.dump(data, fh, indent=1, sort_keys=True)
 
 
 # --------------------------------------------------------------------------- #

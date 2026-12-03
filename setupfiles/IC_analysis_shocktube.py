@@ -74,7 +74,7 @@ import readtipsy as tip
 from IC_analysis_framework import (
     Param, build_parser, params_from_args,
     reference_path_for, save_reference, find_reference, residuals, regression_gate, reg_nbins,
-    select_at_time, binned_profile,
+    select_at_time, binned_profile, record_metric,
 )
 from IC_analysis_general import (
     find_files, loaddata, read_bfield, read_tufac,
@@ -939,6 +939,8 @@ def plot_profiles(inputs, labels, params, t, save=None, cshock_opts=None,
             l1p = l1_error(d["x"], d["P"], P_a, d["vol"])
             print(f"shocktube[{p['name']}]: t={tt0:.4g}  L1(rho)={l1r:.4g}  "
                   f"L1(vx)={l1v:.4g}  L1(P)={l1p:.4g}")
+            for key, v in (("rho", l1r), ("vx", l1v), ("P", l1p)):
+                record_metric(f"L1_{key}", v)
             l1_box(f"L1: rho {l1r:.2g}\n     vx {l1v:.2g}\n      P {l1p:.2g}")
     elif p["ref"] and xs_all:
         # MHD preset with a tabulated reference (SPLASH exact_mhdshock). The box

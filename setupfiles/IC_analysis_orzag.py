@@ -52,7 +52,7 @@ from IC_analysis_framework import (
     reference_path_for, save_reference, find_reference, residuals, regression_gate,
     render_reference_path_for, reference_dir_for, resolve_reference_dir,
     copy_run_log, snapshot_times, missing_render_times,
-    series_from_log_or_snapshots, find_files,
+    series_from_log_or_snapshots, find_files, record_metric,
 )
 from IC_analysis_general import (
     read_vector_aux, read_tufac,
@@ -364,6 +364,7 @@ def print_energy_diagnostic(inputs, labels):
             drift = (et / e_tot0 - 1.0) if e_tot0 != 0 else float("nan")
             print(f"  {t:10.4g} {ek:12.6g} {eth:12.6g} {em:12.6g} "
                   f"{et:12.6g} {drift:+9.2%}")
+        record_metric("dE_tot", drift)
 
 
 def plot_emag_vs_time(inputs, labels, save=None, ref_table=None):

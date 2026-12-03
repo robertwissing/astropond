@@ -11,7 +11,7 @@
 # Which codes run a row comes from `RUNTEST_GATE_ONLY=1 runtest.sh`.
 id	test	nsmooth	nres	distrib	regtol	tier	flags	skip	extra
 sedov	sedov	64	32	2	1e-1	core	-	-	-
-noh	noh	64	32	2	1e-1	core	-	-	-
+noh	noh	64	32	2	1e-1	full	-	-	-
 gresho	gresho	64	32	2	1e-1	core	-	RAMSES	-
 kh	kh	64	32	2	1e-1	core	-	RAMSES	-
 shocktube-a1	shocktube	64	32	2	1e-1	core	-a 1	RAMSES	-

@@ -61,14 +61,19 @@ def runtest_args(row, code):
     return args
 
 
-def code_label(code):
+def code_labels():
+    """{code number: CODE_LABEL} from `runtest.sh support`."""
     out = subprocess.run(["bash", os.path.join(ROOT, "runtest.sh"), "support"],
                          capture_output=True, text=True, cwd=ROOT).stdout
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and parts[0] == str(code):
-            return parts[1]
-    sys.exit(f"unknown code {code} (see runtest.sh support)")
+    return {int(p[0]): p[1] for p in (ln.split() for ln in out.splitlines())
+            if len(p) >= 2 and p[0].isdigit()}
+
+
+def code_label(code):
+    label = code_labels().get(int(code))
+    if label is None:
+        sys.exit(f"unknown code {code} (see runtest.sh support)")
+    return label
 
 
 def gate(row, code):

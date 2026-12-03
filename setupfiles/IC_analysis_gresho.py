@@ -47,7 +47,7 @@ from IC_analysis_framework import (
     Param, standalone_cli,
     RenderSpec, render_panels, StreamSpec, streamline_panels,
     parse_resolution, select_at_time, series_from_log_or_snapshots,
-    binned_profile, reg_nbins,
+    binned_profile, reg_nbins, record_metric,
 )
 from IC_analysis_general import (
     find_files, loaddata,
@@ -213,6 +213,7 @@ def plot_profiles(inputs, labels, times, save=None, ref_table=None):
                        label=(lab if pi == 0 else None))
             l1 = l1_error(rcyl, v_phi, vol)
             print(f"gresho[{lab}]: t={tt:.4g}  L1(v_phi)={l1:.6g}")
+            record_metric(f"L1_v_phi_t{t:g}", l1)
             l1_txt.append(f"{lab}: {l1:.3g}")
 
         # Reference overlay: the blessed binned v_phi(r) (dashed grey).

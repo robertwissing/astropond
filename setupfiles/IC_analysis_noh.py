@@ -33,7 +33,7 @@ from IC_analysis_framework import (
     Param, standalone_cli,
     RenderSpec, render_panels, spec_slug,
     bless_render_specs, render_ref_overlay_path, movie_render_specs,
-    select_at_time, binned_profile,
+    select_at_time, binned_profile, record_metric,
 )
 from IC_analysis_general import (
     find_files, loaddata, read_tufac,
@@ -162,6 +162,8 @@ def plot_profiles(inputs, labels, t, params, save=None, ref_table=None):
         l1u = l1_error(r, u, u_a, vol, rmax_box)
         print(f"noh[{lab}]: t={tt:.4g}  R_shock={R:.4g}  L1(rho)={l1r:.4g}  "
               f"L1(v_r)={l1v:.4g}  L1(P)={l1p:.4g}  L1(u)={l1u:.4g}")
+        for key, v in (("rho", l1r), ("v_r", l1v), ("P", l1p), ("u", l1u)):
+            record_metric(f"L1_{key}", v)
         l1_lines.append(f"{lab}: rho {l1r:.3g}, v {l1v:.3g}, "
                         f"P {l1p:.3g}, u {l1u:.3g}")
 

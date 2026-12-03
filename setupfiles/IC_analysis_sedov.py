@@ -47,7 +47,7 @@ from IC_analysis_framework import (
     bless_render_specs, render_ref_overlay_path, movie_render_specs,
     select_at_time, binned_profile, standalone_cli,
     thermal_pressure, magnetic_pressure, ke_density,
-    series_from_log_or_snapshots, emit_warning,
+    series_from_log_or_snapshots, emit_warning, record_metric,
 )
 from IC_analysis_general import (
     find_files, loaddata, read_vector_aux, read_tufac,
@@ -316,6 +316,9 @@ def plot_profiles(inputs, labels, t, params, save=None, ref_table=None):
             print(f"sedov[{lab}]: t={tt:.4g}  E={E:.4g}  R_shock={R:.4g}  "
                   f"L1(rho)={l1r:.4g}  L1(v_r)={l1v:.4g}  L1(P)={l1p:.4g}  "
                   f"L1(logA)={l1e:.4g}  L1(logu)={l1u:.4g}")
+            for key, v in (("rho", l1r), ("v_r", l1v), ("P", l1p),
+                           ("logA", l1e), ("logu", l1u)):
+                record_metric(f"L1_{key}", v)
             l1_lines.append(f"{lab}: rho {l1r:.3g}, v {l1v:.3g}, P {l1p:.3g}, "
                             f"logA {l1e:.3g}, logu {l1u:.3g}")
         else:
@@ -446,6 +449,8 @@ def plot_energy_vs_time(inputs, labels, t, params, save=None, ref_table=None,
                 rels.append((name, rel))
                 print(f"   {name:<7s} sim={sim:8.4g}  analytic={ana:8.4g}  "
                       f"rel.diff={rel:+6.2f}%")
+                if name == "total":
+                    record_metric("dE_tot", rel / 100.0)
                 # Soft energy-conservation warning on the TOTAL energy only --
                 # informational, never changes the exit code (the --reg-tol gate
                 # on the density profile is the hard pass/fail).

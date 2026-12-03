@@ -38,7 +38,7 @@ import readtipsy as tip
 from IC_analysis_framework import (
     Param, build_parser, params_from_args,
     reference_path_for, save_reference, find_reference, residuals, regression_gate, reg_nbins,
-    parse_resolution, select_at_time, binned_profile,
+    parse_resolution, select_at_time, binned_profile, record_metric,
 )
 from IC_analysis_general import (
     find_files, loaddata, read_bfield, read_log_series,
@@ -281,6 +281,8 @@ def plot_profiles(inputs, labels, rotate, t, save=None, ref_table=None):
         l1v = l1_error(x_par, v_orth, tt, xdot0)
         print(f"alfven[{lab}]: t={tt:.4g}  "
               f"L1(B_orth)={l1B:.6g}  L1(v_orth)={l1v:.6g}")
+        record_metric("L1_B_orth", l1B)
+        record_metric("L1_v_orth", l1v)
         l1B_txt.append(f"{lab}: {l1B:.3g}")
         l1v_txt.append(f"{lab}: {l1v:.3g}")
 

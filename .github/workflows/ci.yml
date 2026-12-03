@@ -139,7 +139,7 @@ jobs:
         with:
           name: glass-${{ matrix.row }}-logs
           path: ci_out/glass
-      # the code jobs' IC (phase 3)
+      # the code jobs' IC
       - uses: actions/upload-artifact@v7
         with:
           name: ic-${{ matrix.row }}
@@ -148,9 +148,12 @@ jobs:
             test_cases/${{ steps.row.outputs.test }}/datafiles
             test_cases/${{ steps.row.outputs.test }}/initruns
 
+  # every core row the code supports, from the glass jobs' ICs
   code:
+    needs: glass
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -224,23 +227,46 @@ jobs:
       - name: build
         if: steps.gate.outputs.run == 'true'
         run: bash ci/get_build.sh '${{ matrix.code }}'
-      - name: sedov smoke run
+      - uses: actions/download-artifact@v8
         if: steps.gate.outputs.run == 'true'
-        run: |
-          mkdir -p ci_out
-          bash runtest.sh sedov 64 16 2 ${{ matrix.n }} 2>&1 | tee ci_out/sedov16.log
+        with:
+          pattern: ic-*
+          path: ci_out/ic
+      # slowest code ~40 min on 2 cores; a step timeout still leaves the
+      # report and uploads of the rows that finished
+      - name: core tests
+        if: steps.gate.outputs.run == 'true'
+        timeout-minutes: 70
+        run: bash ci/run_code.sh ${{ matrix.n }} ci_out/ic ci_out/code
+      - name: report
+        if: steps.gate.outputs.run == 'true' && !cancelled()
+        run: python ci/code_report.py ci_out/code --code ${{ matrix.n }} -o 'ci_out/report-${{ matrix.code }}.pdf'
+      - uses: actions/upload-artifact@v7
+        if: steps.gate.outputs.run == 'true' && !cancelled()
+        with:
+          path: ci_out/report-${{ matrix.code }}.pdf
+          archive: false
+      # every row's figures and metrics, for the cross-code slides
+      - uses: actions/upload-artifact@v7
+        if: steps.gate.outputs.run == 'true' && !cancelled()
+        with:
+          name: results-${{ matrix.code }}
+          retention-days: 7
+          path: |
+            ci_out/code/*/*.png
+            ci_out/code/*/*.json
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
           name: code-${{ matrix.code }}-logs
           path: |
-            ci_out/sedov16.log
-            test_cases/sedov/sedov16_*/*.log
-            test_cases/sedov/sedov16_*/*.txt
-            test_cases/sedov/sedov16_*/*.in
-            test_cases/sedov/sedov16_*/output/*.log
+            ci_out/code/**/*.log
+            ci_out/code/**/*.json
+            ci_out/code/**/*.txt
+            ci_out/code/**/*.in
 
-  # every job's PDF in one, with a title page of the job results
+  # every job's PDF in one, with a title page of the job results, led by the
+  # cross-code slides (per test row, each code's figures side by side)
   report:
     needs: [python-suites, interp-demo, resample, glass, code]
     if: ${{ !cancelled() }}
@@ -257,14 +283,30 @@ jobs:
           pattern: "*.pdf"
           path: ci_out/pdfs
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          path: ci_out/results
+      - name: cross-code slides
+        run: |
+          shopt -s nullglob
+          dirs=(ci_out/results/results-*)
+          [ ${#dirs[@]} -eq 0 ] || python ci/compare_report.py "${dirs[@]}" -o ci_out/pdfs/cross-code.pdf \
+            --title "astropond core tests #${{ github.run_number }}  ${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
       - name: merge
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          find ci_out/pdfs -name '*.pdf' | sort | xargs -d '\n' python ci/report.py merge \
+          { ls ci_out/pdfs/cross-code.pdf 2>/dev/null; find ci_out/pdfs -name '*.pdf' ! -name cross-code.pdf | sort; } |
+            xargs -d '\n' python ci/report.py merge \
             -o ci_out/ci-report.pdf --jobs "$NEEDS" \
             --title "astropond ci #${{ github.run_number }}  ${GITHUB_REF_NAME} ${GITHUB_SHA::7}  $(date -u +%F)"
       - uses: actions/upload-artifact@v7
         with:
           path: ci_out/ci-report.pdf
+          archive: false
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('ci_out/pdfs/cross-code.pdf') != ''
+        with:
+          path: ci_out/pdfs/cross-code.pdf
           archive: false

@@ -27,8 +27,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
           cache: pip
@@ -51,8 +51,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
           cache: pip
@@ -76,8 +76,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
           cache: pip
@@ -102,7 +102,7 @@ jobs:
     outputs:
       rows: ${{ steps.m.outputs.rows }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: m
         run: echo "rows=$(python3 ci/matrix.py list --tier core --json)" >> "$GITHUB_OUTPUT"
 
@@ -115,8 +115,8 @@ jobs:
       matrix:
         row: ${{ fromJSON(needs.matrix.outputs.rows) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
           cache: pip
@@ -179,7 +179,7 @@ jobs:
       GASOLINE_DIR: ${{ matrix.code == 'gasoline' && format('{0}/codes/gasoline/gasoline-private', github.workspace) || '' }}
       CHANGA_DIR: ${{ matrix.code == 'changa' && format('{0}/codes/changa/changa-private', github.workspace) || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: gate
         name: private source available
         run: |
@@ -195,7 +195,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           grep -v '^#' ci/apt-packages.txt | xargs sudo apt-get install -y -q --no-install-recommends
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.gate.outputs.run == 'true'
         with:
           python-version: "3.9"
@@ -211,7 +211,7 @@ jobs:
           src=$(awk -F'\t' -v d="codes/${{ matrix.code }}/" 'index($2, d) == 1' ci/upstreams.tsv | sha256sum | cut -c1-16)
           cpu=$(grep -m1 'model name' /proc/cpuinfo | sha256sum | cut -c1-8)
           echo "key=$src-$cpu" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         if: steps.gate.outputs.run == 'true'
         with:
           # A pull request from a fork can restore master's caches, so a
@@ -247,8 +247,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
       - run: pip install numpy==1.26.4 matplotlib==3.8.3 pypdf==6.21.4

@@ -17,10 +17,9 @@ OpenGadget3:
                              compiled with LONG_Y/LONG_Z, like GIZMO's BOX_LONG_*)
 
 Self-gravity is neutralised via GravityConstantInternal=0 (the suite's box tests
-are gravity-free, matching paramfile_wc6.par). Units are code units = 1. With
-`mhd=True` the magnetic block is emitted; those tags require OpenGadget3 built with
-MAGNETIC + ARTIFICIAL_MAGNETIC_DISSIPATION + DIVBCLEANING_TRICCO +
-ARTIFICIAL_CONDUCTIVITY (see codes/opengadget3/Config_mhd.sh -- keep in sync).
+are gravity-free, matching paramfile_wc6.par). Units are code units = 1. The
+magnetic parameters of the MHD build (codes/opengadget3/Config_mhd.sh) stay at
+their compiled defaults, so one file serves both builds.
 
 Output goes to OutputDir as `<base>_NNN.hdf5` (SnapFormat 3); OutputDir is
 concatenated to the filename WITHOUT a separator by OpenGadget3, so it must end in
@@ -43,7 +42,7 @@ def build_param_values(gas, init_cond_file, output_dir, boxsize=None,
                      '.hdf5' itself).
     output_dir     : OutputDir (snapshots land here; MUST end in '/').
     boxsize        : override BoxSize (else dxPeriod); the X period.
-    mhd            : include the magnetic block (needs the MHD Config flags).
+    mhd            : note in the file that the IC is magnetised.
     extra          : dict of literal key->value overrides (last word wins).
     """
     dDelta = _f(gas, "dDelta")
@@ -151,18 +150,13 @@ def build_param_values(gas, init_cond_file, output_dir, boxsize=None,
         P.append(("Softening" + s + "MaxPhys", gas_soft_max if s == "Gas" else 0.001))
 
     if mhd:
-        # Only ArtificialMagneticDissipationConstant is emitted: it is a NECESSARY
-        # parameter (must be present; override always allowed). The divB-cleaning
-        # tuning params are left at their compiled defaults on purpose --
-        # DivBcleaningParabolicSigma is a DEVELOPER-level parameter (overriding it
-        # needs EXPERT_LEVEL=42, the "I know what I'm doing" level), and
-        # DivBOverCleanFac's default is already 2; emitting either trips
-        # OpenGadget3's "trying to overwrite default value" guard at EXPERT_LEVEL=1.
+        # No magnetic tags: ArtificialMagneticDissipationConstant (default 0.1, the
+        # suite's value) is EXPERIENCED level and the divB-cleaning ones DEVELOPER
+        # level, which OpenGadget3 refuses to set at all, even to their defaults,
+        # below EXPERT_LEVEL 2 and 42 (the builds use 1); a hydro build rejects them.
         P += [
             (None, None),
-            ("% --- SPMHD (needs MAGNETIC + ARTIFICIAL_MAGNETIC_DISSIPATION +", None),
-            ("%       DIVBCLEANING_TRICCO; see codes/opengadget3/Config_mhd.sh) ---", None),
-            ("ArtificialMagneticDissipationConstant", 0.1),
+            ("% magnetised IC: the SPMHD parameters keep their compiled defaults", None),
         ]
 
     if extra:

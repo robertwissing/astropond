@@ -60,6 +60,20 @@ def scale_hdf5_bfield(path, factor):
     return True
 
 
+def scale_hdf5_fields(path, factors, time=None):
+    """Multiply PartType0 datasets of a GADGET type-0 HDF5 IC in place by
+    {name: factor} (a dataset the file lacks is skipped), and set the Header
+    Time if given."""
+    import h5py
+    with h5py.File(path, "r+") as f:
+        g = f["PartType0"]
+        for name, factor in factors.items():
+            if name in g:
+                g[name][...] = np.asarray(g[name][:]) * float(factor)
+        if time is not None:
+            f["Header"].attrs["Time"] = float(time)
+
+
 def to_cell_table(result, fields=None):
     """Flatten a `GridResult` into a code-agnostic per-cell table.
 

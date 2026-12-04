@@ -36,13 +36,13 @@ the old approach of sed-editing AREPO's noh_3d example file.
 import argparse
 import os
 
-from ICconvert_common import find_sibling_param
+from ICconvert_common import find_sibling_param, comoving_ic
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from IC_interpolate_to_grid import main as interp_main
-from sph_interp._arepo.arepo_param import write_run_param
+from sph_interp._arepo.arepo_param import write_run_param, COMOVING_A_POWERS
 from sph_interp._arepo.arepo_bggrid import regrid_amr_petkova
 from sph_interp.export import scale_hdf5_bfield, MU0_CODE_TO_GAUSS
 
@@ -158,7 +158,7 @@ def write_param(args):
         output_dir = (os.path.dirname(os.path.abspath(args.param_out)) or ".") \
             + os.sep
     write_run_param(gas_param, args.param_out, init_cond, output_dir,
-                    boxsize=args.boxsize, ranks=args.ranks)
+                    boxsize=args.boxsize, ranks=args.ranks, ic_time=args.ic_time)
     print("Wrote AREPO param.txt -> %s (run params from %s)"
           % (args.param_out, gas_param))
 
@@ -196,4 +196,5 @@ if __name__ == "__main__":
         if scale_hdf5_bfield(args.output, MU0_CODE_TO_GAUSS):
             print("Scaled IC MagneticField by sqrt(4pi)=%.6f (mu0=1 code -> "
                   "AREPO Gauss)" % MU0_CODE_TO_GAUSS)
+    args.ic_time = comoving_ic(args.input, args.output, COMOVING_A_POWERS)
     write_param(args)

@@ -36,7 +36,12 @@ prepare)
 	# Validate the WHOLE set first: the lookup below reads only the grav and
 	# mhd bits, so without this an unknown token would be dropped and a
 	# nearby binary silently used in its place.
-	adapter_require_tokens OpenGadget3 "$RUNPHYSICS" hydro mhd grav eos=adiabatic
+	adapter_require_tokens OpenGadget3 "$RUNPHYSICS" hydro mhd grav comoving eos=adiabatic
+	adapter_refuse_comoving_grav OpenGadget3 "$RUNPHYSICS"
+	# Its comoving Lorentz force carries a^(3*GAMMA-2), where B = a^2 B_phys needs
+	# a^(3*GAMMA-4): a force a^2 too weak, so comoving MHD is refused.
+	[ "$(physics_has mhd "$RUNPHYSICS")$(physics_has comoving "$RUNPHYSICS")" = 11 ] && adapter_die \
+	    "Error: OpenGadget3 comoving MHD is not supported (RUNPHYSICS=\"$RUNPHYSICS\")."
 	case "$(physics_build_variant "$RUNPHYSICS")" in
 	    hydro) og_base="OpenGadget3";      og_cfg="Config_hydro.sh" ;;
 	    mhd)   og_base="OpenGadget3_mhd";  og_cfg="Config_mhd.sh" ;;
@@ -45,6 +50,7 @@ prepare)
 	esac
 	coderun_run="$og_base"
 	boxopt=""
+	variant=""; variant_lines=""
 	if [ "$(physics_has grav "$RUNPHYSICS")" = 1 ]; then
 	    # Isolated self-gravity (evrard, ...): the .param has no dxPeriod (bPeriodic=0).
 	    # Build the isolated OpenGadget3_grav (Config_grav.sh: no PERIODIC/NOGRAVITY +
@@ -60,26 +66,41 @@ prepare)
 	else
 	    # Periodic hydro/MHD: BoxSize=dxPeriod; OpenGadget3 bakes the box aspect in at
 	    # COMPILE time via LONG_X/LONG_Y/LONG_Z (dimension_i = BoxSize*LONG_i), like
-	    # GIZMO's BOX_LONG_*. Cubic -> prebuilt base binary; else build (once, cached
-	    # by aspect tag) <base>_asp<LY>_<LZ>.
+	    # GIZMO's BOX_LONG_*. Cubic -> prebuilt base binary; else the _asp<LY>_<LZ>
+	    # variant below.
 	    dxP=$(get_param dxPeriod); dyP=$(get_param dyPeriod); dzP=$(get_param dzPeriod)
 	    if [ -z "$dxP" ]; then echo "Error: missing dxPeriod in $paramfile"; exit 1; fi
 	    [ -z "$dyP" ] && dyP=$dxP; [ -z "$dzP" ] && dzP=$dxP
 	    boxopt="--boxsize $dxP"
 	    adapter_box_geometry   # dxP dyP dzP boxsize LONGY LONGZ iscubic tag
 	    if [ "$iscubic" != "1" ]; then
-		coderun_run="${og_base}_asp${tag}"
-		if [ ! -x "$dir/$coderun_run" ]; then
-		    echo "Building OpenGadget3 with LONG_Y=$LONGY LONG_Z=$LONGZ -> $coderun_run"
-		    cfg="$(basename "$og_cfg" .sh)_asp${tag}.sh"
-		    cp "$dir/$og_cfg" "$dir/$cfg"
-		    printf "\nLONG_X=1\nLONG_Y=%s\nLONG_Z=%s\n" "$LONGY" "$LONGZ" >> "$dir/$cfg"
-		    ( cd "$dir" && make clean EXEC="$coderun_run" >/dev/null 2>&1 || true
-		      make -j8 CONFIG="$cfg" EXEC="$coderun_run" )
-		    if [ ! -x "$dir/$coderun_run" ]; then echo "Error: OpenGadget3 LONG_* build failed."; exit 1; fi
-		fi
-		echo "Non-cubic box [$dxP,$dyP,$dzP] -> using $coderun_run (LONG_Y=$LONGY LONG_Z=$LONGZ)"
+		variant="_asp${tag}"
+		variant_lines="LONG_X=1
+LONG_Y=$LONGY
+LONG_Z=$LONGZ"
+		echo "Non-cubic box [$dxP,$dyP,$dzP] -> LONG_Y=$LONGY LONG_Z=$LONGZ"
 	    fi
+	fi
+	# The adiabatic index is compiled in as well (GAMMA, default 5/3).
+	adapter_gamma   # gamma gamma_tag
+	if [ -n "$gamma_tag" ]; then
+	    variant="${variant}_${gamma_tag}"
+	    variant_lines="${variant_lines:+$variant_lines
+}GAMMA=$gamma"
+	fi
+	if [ -n "$variant" ]; then
+	    # Built once and cached by name, from the base Config + the variant lines;
+	    # the EXEC override makes the clean remove only this variant's binary.
+	    coderun_run="${og_base}${variant}"
+	    if [ ! -x "$dir/$coderun_run" ]; then
+		echo "Building OpenGadget3 variant -> $coderun_run"
+		cfg="$(basename "$og_cfg" .sh)${variant}.sh"
+		cp "$dir/$og_cfg" "$dir/$cfg" && printf "\n%s\n" "$variant_lines" >> "$dir/$cfg"
+		( cd "$dir" && make clean EXEC="$coderun_run" >/dev/null 2>&1 || true
+		  make -j8 CONFIG="$cfg" EXEC="$coderun_run" )
+		if [ ! -x "$dir/$coderun_run" ]; then echo "Error: OpenGadget3 $coderun_run build failed."; exit 1; fi
+	    fi
+	    echo "Using $coderun_run"
 	fi
 	ogIC="datafiles/${ICfile}_opengadget3.hdf5"
 	ogparam="$runname/opengadget3.params"

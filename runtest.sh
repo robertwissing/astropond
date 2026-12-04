@@ -78,13 +78,13 @@ SUPPORT[0]="hydro mhd grav comoving starform starform=divvoff turbdriving sheari
                                       # Gasoline    (gasolinemhd; verified)
 SUPPORT[1]="hydro mhd grav comoving turbdriving fdm"   # ChaNGa      (--enable-mhd; turbdriving: --enable-turbdriving, turbulence_driving branch only; fdm: --enable-fdm, private MHD-TP profile only)
 SUPPORT[2]="hydro grav"               # SPH-EXA     (converter sets gravConstant=1/open box on bDoGravity; --prop std Barnes-Hut)
-SUPPORT[3]="hydro mhd grav"           # AREPO       (Arepo_grav: Config_grav.sh SELFGRAVITY+GRAVITY_NOT_PERIODIC, arepo-grid bggrid IC)
+SUPPORT[3]="hydro mhd grav comoving"  # AREPO       (Arepo_grav: Config_grav.sh SELFGRAVITY+GRAVITY_NOT_PERIODIC, arepo-grid bggrid IC; comoving without self-gravity)
 SUPPORT[4]="hydro mhd grav"           # RAMSES      (poisson=.true.; isolated: walled box, monopole boundary potential)
-SUPPORT[5]="hydro mhd grav"           # GIZMO       (GIZMO_grav wired; no combined binary yet -- its adapter says so)
+SUPPORT[5]="hydro mhd grav comoving"  # GIZMO       (GIZMO_grav wired; no combined binary yet -- its adapter says so; comoving without self-gravity)
 SUPPORT[6]="hydro mhd grav"           # Phantom     (phantom_grav: SETUP=evrard, adiabatic isolated self-gravity)
 SUPPORT[7]="hydro mhd grav"           # Athena++    (athena_grav: multigrid self-gravity, multipole boundaries)
-SUPPORT[8]="hydro grav"               # PKDGRAV3    (N-body+SPH: gravity native; no public SPMHD -> no mhd)
-SUPPORT[9]="hydro mhd grav"           # OpenGadget3 (OpenGadget3_grav: Config_grav.sh, isolated adaptive-softening self-gravity)
+SUPPORT[8]="hydro grav"               # PKDGRAV3    (N-body+SPH: gravity native; no public SPMHD -> no mhd; 3.5.1 SPH+bComove asserts at start)
+SUPPORT[9]="hydro mhd grav comoving"  # OpenGadget3 (OpenGadget3_grav: Config_grav.sh, isolated adaptive-softening self-gravity; comoving hydro only, without self-gravity)
 
 # Everything runtest.sh knows about a code, in ONE table. Per code:
 #   NAME/LABEL  what to call it in messages and in `runtest.sh support`

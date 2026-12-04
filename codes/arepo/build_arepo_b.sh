@@ -13,7 +13,8 @@
 #
 # UNSUPPORTED TESTS (moving-mesh FV code, no sink/external-potential or cosmology
 #   wired in this Config): accdisk, coldkeplerian, planet, planetcollision (need
-#   sinks / central potential), zeldovich, cosmowave (comoving integration).
+#   sinks / central potential), zeldovich (comoving with periodic self-gravity),
+#   cosmowave at gamma != 5/3 (comoving AREPO drops the (3*gamma-5) term).
 #   MHD tests ARE supported (orzag, alfven, currentsheet, mhdrotor, mhdloop,
 #   mhdloopshear, mhdisowave, mhddivtest, mhdbalsaravortex, abcflow, ponomarenko,
 #   mhdcollapse). Confirm the exclusion list before gating those.

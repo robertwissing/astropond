@@ -26,10 +26,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from IC_interpolate_to_grid import main as interp_main
-from sph_interp._gizmo.gizmo_param import write_run_param
+from sph_interp._gizmo.gizmo_param import write_run_param, COMOVING_A_POWERS
 from sph_interp.export import scale_hdf5_bfield, MU0_CODE_TO_GAUSS
 from ICconvert_common import (find_sibling_param, gadget_particle_argv,
-                              has_nonzero_b)
+                              has_nonzero_b, comoving_ic)
 
 
 def _boxsize_from_ic(hdf5_path):
@@ -108,7 +108,7 @@ def write_param(args):
     # --mhd/--no-mhd, so the converter is correct when run standalone.
     mhd = args.mhd if args.mhd is not None else has_nonzero_b(args.input)
     write_run_param(gas_param, args.param_out, init_cond, output_dir,
-                    boxsize=boxsize, mhd=mhd, grav=args.grav)
+                    boxsize=boxsize, mhd=mhd, grav=args.grav, ic_time=args.ic_time)
     print("Wrote GIZMO parameterfile -> %s (run params from %s)"
           % (args.param_out, gas_param))
 
@@ -122,4 +122,5 @@ if __name__ == "__main__":
     if scale_hdf5_bfield(args.output, MU0_CODE_TO_GAUSS):
         print("Scaled IC MagneticField by sqrt(4pi)=%.6f (mu0=1 code -> GIZMO Gauss)"
               % MU0_CODE_TO_GAUSS)
+    args.ic_time = comoving_ic(args.input, args.output, COMOVING_A_POWERS)
     write_param(args)

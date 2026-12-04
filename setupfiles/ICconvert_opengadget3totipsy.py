@@ -27,8 +27,10 @@ import h5py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ICconvert_arepototipsy import (convert_snapshot, write_log, _get_tufac,
-                                    _periods_from_param)
+                                    _periods_from_param, snapshot_steps,
+                                    comoving_powers)
 from sph_interp.export import MU0_CODE_TO_GAUSS
+from sph_interp._opengadget3.opengadget3_param import COMOVING_A_POWERS
 
 
 def _find_snaps(entry):
@@ -74,27 +76,14 @@ def convertfile(entry, output, idx_interval=1, paramfile=None):
 
     cen = periods if paramfile and _periods_from_param(paramfile) else None
 
-    # Name each tipsy snapshot by its PHYSICAL time (step = round(t/dt_out) *
-    # idx_interval), so an end-of-run dump landing on/just past a scheduled output
-    # time maps onto the SAME step and is dropped (same handling as GIZMO).
-    times = []
-    for snap in snaps:
-        with h5py.File(snap, "r") as f:
-            times.append(float(np.atleast_1d(f["Header"].attrs["Time"])[0]))
-    diffs = [b - a for a, b in zip(times, times[1:]) if b - a > 1e-12]
-    dt_out = float(np.median(diffs)) if diffs else 1.0
-    seen = set()
-    for snap, t in zip(snaps, times):
-        out_idx = int(round(t / dt_out)) * idx_interval
-        if out_idx in seen:
-            print(f"  skipping redundant OpenGadget3 snapshot {os.path.basename(snap)} "
-                  f"(t={t:g} duplicates step {out_idx:05d})")
-            continue
-        seen.add(out_idx)
+    # Name each tipsy snapshot by its time, so an end-of-run dump landing on/just
+    # past a scheduled output maps onto the SAME step and is dropped (as GIZMO).
+    powers = comoving_powers(paramfile, COMOVING_A_POWERS)
+    for snap, step in snapshot_steps(snaps, idx_interval, paramfile, "OpenGadget3"):
         # OpenGadget3 (no MU0_UNITY) outputs B in Gauss -> divide by sqrt(4pi)
         # back to mu0=1 code units, consistent with GIZMO/AREPO.
-        convert_snapshot(snap, output, out_idx, tu_fac, periods=cen,
-                         b_scale=1.0 / MU0_CODE_TO_GAUSS)
+        convert_snapshot(snap, output, step, tu_fac, periods=cen,
+                         b_scale=1.0 / MU0_CODE_TO_GAUSS, a_powers=powers)
 
 
 if __name__ == "__main__":

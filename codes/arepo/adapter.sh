@@ -32,7 +32,9 @@ prepare)
 
 	iOutInterval=$(get_param iOutInterval)
 	if [ -z "$iOutInterval" ]; then echo "Error: missing iOutInterval in $paramfile"; exit 1; fi
+	adapter_refuse_comoving_grav AREPO "$RUNPHYSICS"
 	arepo_boxopt=""
+	variant=""; variant_lines=""; variant_base="$dir/Config.sh"
 	if [ "$(physics_has grav "$RUNPHYSICS")" = 1 ]; then
 	    # Isolated self-gravity (evrard, ...): the Arepo_grav binary (Config_grav.sh:
 	    # SELFGRAVITY + GRAVITY_NOT_PERIODIC + ADAPTIVE_HYDRO_SOFTENING) with the
@@ -44,6 +46,7 @@ prepare)
 	    # auto-detects gravity (bDoGravity) -> GravityConstantInternal=1 + adaptive
 	    # softening params. Build Arepo_grav on demand.
 	    coderun=Arepo_grav
+	    variant_base="$dir/Config_grav.sh"
 	    AREPOICMODE=arepo-grid
 		if [ ! -x "$dir/$coderun" ]; then
 		    echo "Building self-gravity AREPO -> $coderun (Config_grav.sh)"
@@ -65,22 +68,39 @@ prepare)
 	    adapter_box_geometry   # dxP dyP dzP boxsize LONGY LONGZ iscubic tag
 
 	    # Non-cubic box -> AREPO needs LONG_Y/LONG_Z compiled in (public AREPO is
-	    # cubic by default). Cubic (both ~1): use the prebuilt MHD `Arepo`. Else
-	    # build (once, cached by aspect tag) Arepo_asp<LY>_<LZ> from Config.sh + the
-	    # LONG_Y/LONG_Z lines.
+	    # cubic by default). Cubic (both ~1): the prebuilt MHD `Arepo`; else the
+	    # _asp<LY>_<LZ> variant below.
 	    if [ "$iscubic" != "1" ]; then
-		coderun="Arepo_asp${tag}"
-		if [ ! -x "$dir/$coderun" ]; then
-		    echo "Building AREPO with LONG_Y=$LONGY LONG_Z=$LONGZ -> $coderun"
-		    cfg="Config_asp${tag}.sh"
-		    cp "$dir/Config.sh" "$dir/$cfg"
-		    printf "\nLONG_Y=%s\nLONG_Z=%s\n" "$LONGY" "$LONGZ" >> "$dir/$cfg"
-		    ( AREPO_CONFIG="$dir/$cfg" AREPO_BUILD_DIR="build_asp${tag}" \
-		      AREPO_EXEC="$coderun" JOBS=8 "$codes_dir/arepo/build_arepo.sh" )
-		    if [ ! -x "$dir/$coderun" ]; then echo "Error: AREPO LONG build failed."; exit 1; fi
-		fi
-		echo "Non-cubic box [$dxP,$dyP,$dzP] -> using $coderun (LONG_Y=$LONGY LONG_Z=$LONGZ)"
+		variant="_asp${tag}"
+		variant_lines="LONG_Y=$LONGY
+LONG_Z=$LONGZ"
+		echo "Non-cubic box [$dxP,$dyP,$dzP] -> LONG_Y=$LONGY LONG_Z=$LONGZ"
 	    fi
+	fi
+	# The adiabatic index is compiled in as well (GAMMA, default 5/3).
+	adapter_gamma   # gamma gamma_tag
+	# Comoving AREPO conserves m*a^2*u + m*w^2/2, which drops the (3*gamma-5)
+	# expansion term: exact for 5/3 only.
+	[ -n "$gamma" ] && [ "$(physics_has comoving "$RUNPHYSICS")" = 1 ] && adapter_die \
+	    "Error: comoving AREPO needs gamma = 5/3 (dConstGamma = $gamma)."
+	if [ -n "$gamma_tag" ]; then
+	    variant="${variant}_${gamma_tag}"
+	    variant_lines="${variant_lines:+$variant_lines
+}GAMMA=$gamma"
+	fi
+	if [ -n "$variant" ]; then
+	    # Built once and cached by name, from the base Config + the variant lines,
+	    # in its own build directory.
+	    cfg="$(basename "$variant_base" .sh)${variant}.sh"
+	    coderun="${coderun}${variant}"
+	    if [ ! -x "$dir/$coderun" ]; then
+		echo "Building AREPO variant -> $coderun"
+		cp "$variant_base" "$dir/$cfg" && printf "\n%s\n" "$variant_lines" >> "$dir/$cfg"
+		( AREPO_CONFIG="$dir/$cfg" AREPO_BUILD_DIR="build${variant}" \
+		  AREPO_EXEC="$coderun" JOBS=8 "$codes_dir/arepo/build_arepo.sh" )
+		if [ ! -x "$dir/$coderun" ]; then echo "Error: AREPO $coderun build failed."; exit 1; fi
+	    fi
+	    echo "Using $coderun"
 	fi
 
 	# tipsy IC -> AREPO IC (sph_interp). $AREPOICMODE picks the conversion

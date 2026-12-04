@@ -20,7 +20,8 @@
 # overwrites it (PopOS fits Ubuntu with apt's OpenMPI HDF5).
 #
 # UNSUPPORTED TESTS: accdisk, coldkeplerian, planet, planetcollision (sinks /
-#   central potential not configured); zeldovich, cosmowave (cosmological ICs).
+#   central potential not configured); zeldovich (comoving with periodic
+#   self-gravity; GIZMO_grav is isolated).
 #   MHD tests need GIZMO_mhd. Confirm before gating.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

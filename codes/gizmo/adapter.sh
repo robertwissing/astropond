@@ -22,14 +22,14 @@ iOutInterval="$(adapter_param iOutInterval)"
 
 # Every variant builds in the one source tree (shared objects and GIZMO_config.h), so two runs that need a
 # binary at the same time would clean and compile over each other. Build under a lock, and re-check for the
-# binary once the lock is held (another run may just have built it). With a base config and BOX_LONG values
-# (args 3-5) the aspect config is written inside the lock as well.
-gizmo_build_locked() {  # <config> <exec> [<base config> <BOX_LONG_Y> <BOX_LONG_Z>]
+# binary once the lock is held (another run may just have built it). With a base config and extra Config
+# lines (args 3-4: BOX_LONG_*, EOS_GAMMA) the variant config is written inside the lock as well.
+gizmo_build_locked() {  # <config> <exec> [<base config> <lines>]
     (
         flock 9
         [ -x "$dir/$2" ] && exit 0
         if [ -n "${3:-}" ]; then
-            cp "$dir/$3" "$dir/$1" && printf "\nBOX_LONG_Y=%s\nBOX_LONG_Z=%s\n" "$4" "$5" >> "$dir/$1" || exit 1
+            cp "$dir/$3" "$dir/$1" && printf "\n%s\n" "$4" >> "$dir/$1" || exit 1
         fi
         cd "$dir" && { make clean EXEC="$2" >/dev/null 2>&1 || true; make -j8 CONFIG="$1" EXEC="$2"; }
     ) 9>"$dir/.gizmo_build.lock"
@@ -55,7 +55,8 @@ prepare)
 	# Validate the WHOLE set first: the lookup below reads only the grav and
 	# mhd bits, so without this an unknown token would be dropped and a
 	# nearby binary silently used in its place.
-	adapter_require_tokens GIZMO "$RUNPHYSICS" hydro mhd grav eos=adiabatic
+	adapter_require_tokens GIZMO "$RUNPHYSICS" hydro mhd grav comoving eos=adiabatic
+	adapter_refuse_comoving_grav GIZMO "$RUNPHYSICS"
 	isgrav=0
 	gizmo_variant="$(physics_build_variant "$RUNPHYSICS")"
 	case "$gizmo_variant" in
@@ -73,6 +74,7 @@ prepare)
 	esac
 	coderun_run="$gizmo_base"
 	boxopt=""
+	variant=""; variant_lines=""
 	if [ "$isperiodic" = "0" ]; then
 	    # Non-periodic IC (isolated: evrard, ...): the gasoline .param has no
 	    # dxPeriod. The converter frames coords to the particle extent and writes
@@ -88,22 +90,33 @@ prepare)
 	    boxopt="--boxsize $dxP"
 	    # GIZMO bakes the box aspect ratio in at COMPILE time via BOX_LONG_Y/BOX_LONG_Z
 	    # (= dyPeriod/dxPeriod, dzPeriod/dxPeriod; BoxSize=dxPeriod is the X side), like
-	    # AREPO's LONG_Y/LONG_Z. Cubic (both ~1): use the prebuilt base binary. Else
-	    # build (once, cached by aspect tag) <base>_asp<LY>_<LZ> from its base Config +
-	    # the BOX_LONG lines.
+	    # AREPO's LONG_Y/LONG_Z. Cubic (both ~1): the base binary; else the _asp<LY>_<LZ>
+	    # variant below.
 	    adapter_box_geometry   # dxP dyP dzP boxsize LONGY LONGZ iscubic tag
 	    if [ "$iscubic" != "1" ]; then
-		coderun_run="${gizmo_base}_asp${tag}"
-		if [ ! -x "$dir/$coderun_run" ]; then
-		    echo "Building GIZMO with BOX_LONG_Y=$LONGY BOX_LONG_Z=$LONGZ -> $coderun_run"
-		    cfg="$(basename "$gizmo_cfg" .sh)_asp${tag}.sh"
-		    # clean+build with EXEC override so this aspect build only removes/links
-		    # its OWN binary (the cubic base binaries survive).
-		    gizmo_build_locked "$cfg" "$coderun_run" "$gizmo_cfg" "$LONGY" "$LONGZ"
-		    if [ ! -x "$dir/$coderun_run" ]; then echo "Error: GIZMO BOX_LONG build failed."; exit 1; fi
-		fi
-		echo "Non-cubic box [$dxP,$dyP,$dzP] -> using $coderun_run (BOX_LONG_Y=$LONGY BOX_LONG_Z=$LONGZ)"
+		variant="_asp${tag}"
+		variant_lines="BOX_LONG_Y=$LONGY
+BOX_LONG_Z=$LONGZ"
+		echo "Non-cubic box [$dxP,$dyP,$dzP] -> BOX_LONG_Y=$LONGY BOX_LONG_Z=$LONGZ"
 	    fi
+	fi
+	# The adiabatic index is compiled in as well (EOS_GAMMA, default 5/3).
+	adapter_gamma   # gamma gamma_tag
+	if [ -n "$gamma_tag" ]; then
+	    variant="${variant}_${gamma_tag}"
+	    variant_lines="${variant_lines:+$variant_lines
+}EOS_GAMMA=$gamma"
+	fi
+	if [ -n "$variant" ]; then
+	    # Built once and cached by name, from the base Config + the variant lines;
+	    # the EXEC override makes the clean remove only this variant's binary.
+	    coderun_run="${gizmo_base}${variant}"
+	    if [ ! -x "$dir/$coderun_run" ]; then
+		echo "Building GIZMO variant -> $coderun_run"
+		gizmo_build_locked "$(basename "$gizmo_cfg" .sh)${variant}.sh" "$coderun_run" "$gizmo_cfg" "$variant_lines"
+		if [ ! -x "$dir/$coderun_run" ]; then echo "Error: GIZMO $coderun_run build failed."; exit 1; fi
+	    fi
+	    echo "Using $coderun_run"
 	fi
 	gizmoIC="datafiles/${ICfile}_gizmo.hdf5"
 	gizmoparam="$runname/gizmo.params"

@@ -27,10 +27,17 @@ concatenated to the filename WITHOUT a separator by OpenGadget3, so it must end 
 """
 import os
 
-from sph_interp._arepo.arepo_param import read_gasoline_param, _f, _i
+from sph_interp._arepo.arepo_param import (read_gasoline_param, _f, _i,
+                                           apply_comoving)
 
-#: OpenGadget3 compile-time adiabatic index (default 5/3 for these tests).
+#: OpenGadget3's default adiabatic index (5/3); codes/opengadget3/adapter.sh builds
+#: a GAMMA variant for a test whose dConstGamma differs.
 OPENGADGET3_COMPILE_GAMMA = 5.0 / 3.0
+
+#: Gasoline's comoving tipsy variables as a**p times OpenGadget3's snapshot ones:
+#: Velocities = sqrt(a)*xdot, MagneticField = physical B (gasoline a^(3/2) B_phys),
+#: DivergenceOfMagneticField = a^-2 div_x(a^2 B_phys).
+COMOVING_A_POWERS = {"vel": -0.5, "B": 1.5, "divB": 1.5}
 
 
 def build_param_values(gas, init_cond_file, output_dir, boxsize=None,
@@ -183,19 +190,22 @@ def _format(P):
 
 
 def write_run_param(gas_param_path, out_path, init_cond_file, output_dir,
-                    boxsize=None, mhd=False, grav=None, extra=None, gamma_warn=True):
+                    boxsize=None, mhd=False, grav=None, extra=None, gamma_warn=True,
+                    ic_time=None):
     """Write an OpenGadget3 parameterfile at `out_path` from the gasoline `.param`.
-    Returns the parsed gasoline dict."""
+    `ic_time` is the IC's tipsy header time, the start scale factor of a
+    comoving run. Returns the parsed gasoline dict."""
     gas = read_gasoline_param(gas_param_path)
     if gamma_warn:
         g = _f(gas, "dConstGamma")
         if g is not None and abs(g - OPENGADGET3_COMPILE_GAMMA) > 1e-3:
-            print("WARNING: gasoline dConstGamma=%.6g but OpenGadget3 compiled with "
-                  "gamma=%.6g (5/3). Rebuild OpenGadget3 to match."
-                  % (g, OPENGADGET3_COMPILE_GAMMA))
+            print("NOTE: gasoline dConstGamma=%.6g; the default OpenGadget3 build "
+                  "has GAMMA=5/3, so this run needs a GAMMA=%.6g build." % (g, g))
     P = build_param_values(gas, init_cond_file, output_dir, boxsize=boxsize,
                            mhd=mhd, grav=grav, extra=extra)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
+    P = apply_comoving(P, gas, ic_time,
+                       os.path.join(os.path.dirname(out_path), "outputs_a.txt"))
     with open(out_path, "w") as f:
         f.write(_format(P))
     return gas

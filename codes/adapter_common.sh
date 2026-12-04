@@ -87,6 +87,27 @@ adapter_box_geometry() {  # -> dxP dyP dzP boxsize LONGY LONGZ iscubic tag
     tag=$(awk -v y="$LONGY" -v z="$LONGZ" 'BEGIN { printf "%.4f_%.4f", y, z }' | tr '.' 'p')
 }
 
+# The run's adiabatic index when a code compiles it in and its default builds use
+# 5/3: gamma = the .param's dConstGamma and gamma_tag its binary-name suffix
+# (g1p3333 for 4/3); both empty for 5/3.
+adapter_gamma() {  # -> gamma gamma_tag
+    gamma="$(adapter_param dConstGamma)"
+    gamma_tag=""
+    if [ -n "$gamma" ] && awk -v g="$gamma" 'BEGIN { exit !(g < 5/3 - 1e-6 || g > 5/3 + 1e-6) }'; then
+        gamma_tag="g$(awk -v g="$gamma" 'BEGIN { printf "%.4f", g }' | tr '.' 'p')"
+    else
+        gamma=""
+    fi
+}
+
+# A comoving run with self-gravity needs periodic gravity, which a code whose
+# gravity build is isolated does not have.
+adapter_refuse_comoving_grav() {  # $1 = label, $2 = the set
+    [ "$(physics_has grav "$2")$(physics_has comoving "$2")" = 11 ] && adapter_die \
+        "Error: $1 has no periodic self-gravity build for a comoving run (RUNPHYSICS=\"$2\")."
+    return 0
+}
+
 # A code WITHOUT a build adapter has nobody who can answer "is there a binary
 # for this whole set": runtest.sh's gate only compares the set against a row it
 # was handed, and physics_build_variant() below reads just the grav and mhd bits

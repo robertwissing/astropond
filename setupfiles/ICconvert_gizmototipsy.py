@@ -26,8 +26,10 @@ import h5py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ICconvert_arepototipsy import (convert_snapshot, write_log, _get_tufac,
-                                    _periods_from_param)
+                                    _periods_from_param, snapshot_steps,
+                                    comoving_powers)
 from sph_interp.export import MU0_CODE_TO_GAUSS
+from sph_interp._gizmo.gizmo_param import COMOVING_A_POWERS
 
 
 def convertfile(entry, output, idx_interval=1, paramfile=None):
@@ -77,30 +79,15 @@ def convertfile(entry, output, idx_interval=1, paramfile=None):
     # GIZMO writes snapshots at the regular cadence PLUS a redundant final dump at
     # end-of-run (run.c: savepositions() at TimeMax even when the scheduled output
     # at that time already fired, because the integrator advances one extra substep
-    # so Ti_lastoutput != Ti_Current). Name each tipsy snapshot by its PHYSICAL
-    # time (step = round(time/dt_out) * idx_interval) instead of file index, so the
-    # extra dump maps onto the SAME step as the scheduled one and is dropped --
-    # otherwise it becomes a spurious, mislabelled snapshot (e.g. .00400 at t=3,
-    # alongside the real .00300).
-    times = []
-    for snap in snaps:
-        with h5py.File(snap, "r") as f:
-            times.append(float(np.atleast_1d(f["Header"].attrs["Time"])[0]))
-    # Regular output interval: the median positive gap, robust to a final dump that
-    # lands slightly past the scheduled time (which would fool a plain min()).
-    diffs = [b - a for a, b in zip(times, times[1:]) if b - a > 1e-12]
-    dt_out = float(np.median(diffs)) if diffs else 1.0
-    seen = set()
-    for snap, t in zip(snaps, times):
-        out_idx = int(round(t / dt_out)) * idx_interval
-        if out_idx in seen:
-            print(f"  skipping redundant GIZMO snapshot {os.path.basename(snap)} "
-                  f"(t={t:g} duplicates step {out_idx:05d})")
-            continue
-        seen.add(out_idx)
+    # so Ti_lastoutput != Ti_Current). Naming each tipsy snapshot by its time
+    # instead of its file index maps the extra dump onto the SAME step as the
+    # scheduled one, so it is dropped rather than becoming a mislabelled snapshot
+    # (e.g. .00400 at t=3, alongside the real .00300).
+    powers = comoving_powers(paramfile, COMOVING_A_POWERS)
+    for snap, step in snapshot_steps(snaps, idx_interval, paramfile, "GIZMO"):
         # GIZMO outputs B in Gauss -> divide by sqrt(4pi) back to mu0=1 code units.
-        convert_snapshot(snap, output, out_idx, tu_fac, periods=cen,
-                         b_scale=1.0 / MU0_CODE_TO_GAUSS)
+        convert_snapshot(snap, output, step, tu_fac, periods=cen,
+                         b_scale=1.0 / MU0_CODE_TO_GAUSS, a_powers=powers)
 
 
 if __name__ == "__main__":

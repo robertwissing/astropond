@@ -34,6 +34,7 @@ import readtipsy as tip
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sph_interp.export import MU0_CODE_TO_GAUSS
+from sph_interp._arepo import arepo_param
 
 # Gasoline .log column header (same as the SPH-EXA converter) so the analysis
 # framework's log reader is happy; we only fill the BOX PARAMETERS line + header
@@ -115,15 +116,19 @@ def write_log(output_log, periods, energy_txt=None, tu_fac=None, rows=None):
             print("  (.log header only -> analyses use per-snapshot sums)")
 
 
-def convert_snapshot(path, output, out_idx, tu_fac, periods=None, b_scale=1.0):
+def convert_snapshot(path, output, out_idx, tu_fac, periods=None, b_scale=1.0,
+                     a_powers=None):
     """`b_scale` multiplies the snapshot MagneticField on read. The Gadget-family
     codes (AREPO/GIZMO/OpenGadget3) output B in GAUSS; pass b_scale=1/sqrt(4pi) to
     bring it back to the gasoline mu0=1 code units the analysis expects (so
-    E_mag = 1/2 B^2 V matches the dynamical field). Default 1.0 = no rescale."""
+    E_mag = 1/2 B^2 V matches the dynamical field). Default 1.0 = no rescale.
+    `a_powers` (comoving runs; header Time = a) gives gasoline's tipsy vel, B
+    and divB as a**p times the snapshot's; those are written."""
     import IC_smoothlength as smth
     with h5py.File(path, "r") as f:
         hdr = f["Header"].attrs
         time = np.array([float(np.atleast_1d(hdr["Time"])[0])])
+        fac = {k: time[0] ** p for k, p in (a_powers or {}).items()}
         g = f["PartType0"]
         n = g["Coordinates"].shape[0]
 
@@ -139,7 +144,7 @@ def convert_snapshot(path, output, out_idx, tu_fac, periods=None, b_scale=1.0):
             coords = coords - 0.5 * (coords.min(axis=0) + coords.max(axis=0))
         tgdata[:, 1:4] = coords
         if "Velocities" in g:
-            tgdata[:, 4:7] = g["Velocities"][:]
+            tgdata[:, 4:7] = np.asarray(g["Velocities"][:], float) * fac.get("vel", 1.0)
         mass = np.asarray(g["Masses"][:], float) if "Masses" in g \
             else np.zeros(n)
         tgdata[:, 0] = mass
@@ -164,7 +169,7 @@ def convert_snapshot(path, output, out_idx, tu_fac, periods=None, b_scale=1.0):
     with h5py.File(path, "r") as f:
         g = f["PartType0"]
         if "MagneticField" in g:
-            B = np.asarray(g["MagneticField"][:], float) * float(b_scale)
+            B = np.asarray(g["MagneticField"][:], float) * (float(b_scale) * fac.get("B", 1.0))
             tip.writetipsyaux(np.ascontiguousarray(B[:, 0]), "BFieldx", outname)
             tip.writetipsyaux(np.ascontiguousarray(B[:, 1]), "BFieldy", outname)
             tip.writetipsyaux(np.ascontiguousarray(B[:, 2]), "BFieldz", outname)
@@ -174,8 +179,52 @@ def convert_snapshot(path, output, out_idx, tu_fac, periods=None, b_scale=1.0):
         divb_key = next((k for k in ("MagneticFieldDivergence",
                                      "DivergenceOfMagneticField") if k in g), None)
         if divb_key is not None:
-            tip.writetipsyaux(np.asarray(g[divb_key][:], float), "DivB", outname)
+            tip.writetipsyaux(np.asarray(g[divb_key][:], float) * fac.get("divB", 1.0),
+                              "DivB", outname)
     print(f"Wrote {outname} from {os.path.basename(path)}")
+
+
+def snapshot_steps(snaps, idx_interval, paramfile=None, label="Gadget"):
+    """[(snapshot, tipsy step)], each snapshot named by its header time so that
+    an end-of-run dump repeating a scheduled output maps onto the same step and
+    is dropped. A comoving run's time is the scale factor: its steps count the
+    .param's dDelta in cosmic time from the IC's (no code writes a snapshot
+    there), read from the tipsy IC beside the .param."""
+    times = []
+    for snap in snaps:
+        with h5py.File(snap, "r") as f:
+            times.append(float(np.atleast_1d(f["Header"].attrs["Time"])[0]))
+    gas = (arepo_param.read_gasoline_param(paramfile)
+           if paramfile and os.path.exists(paramfile) else {})
+    cosmo = arepo_param.comoving_cosmology(gas)
+    if cosmo:
+        ic = os.path.splitext(paramfile)[0] + ".00000"
+        t0 = arepo_param.cosmic_time(
+            float(np.fromfile(ic, dtype=">f8", count=1)[0]), *cosmo)
+        dt_out = idx_interval * arepo_param._f(gas, "dDelta")
+        times = [arepo_param.cosmic_time(a, *cosmo) - t0 for a in times]
+    else:
+        # the median positive gap, robust to a final dump just past a scheduled time
+        diffs = [b - a for a, b in zip(times, times[1:]) if b - a > 1e-12]
+        dt_out = float(np.median(diffs)) if diffs else 1.0
+    pairs, seen = [], set()
+    for snap, t in zip(snaps, times):
+        step = int(round(t / dt_out)) * idx_interval
+        if step in seen:
+            print(f"  skipping redundant {label} snapshot {os.path.basename(snap)} "
+                  f"(t={t:g} duplicates step {step:05d})")
+            continue
+        seen.add(step)
+        pairs.append((snap, step))
+    return pairs
+
+
+def comoving_powers(paramfile, powers):
+    """`powers` if the .param is a comoving (bComove=1) run, else None."""
+    if paramfile and os.path.exists(paramfile) and arepo_param.comoving_cosmology(
+            arepo_param.read_gasoline_param(paramfile)):
+        return powers
+    return None
 
 
 def _periods_from_param(paramfile):
@@ -270,9 +319,14 @@ def convertfile(entry, output, idx_interval=1, paramfile=None):
     # (else let convert_snapshot use the per-axis data centroid).
     cen = periods if (paramfile and _periods_from_param(paramfile)) or isolated else None
     # AREPO outputs B in Gauss -> divide by sqrt(4pi) back to gasoline mu0=1 units.
-    for idx, snap in enumerate(snaps):
-        convert_snapshot(snap, output, idx * idx_interval, tu_fac, periods=cen,
-                         b_scale=1.0 / MU0_CODE_TO_GAUSS)
+    powers = comoving_powers(paramfile, arepo_param.COMOVING_A_POWERS)
+    if powers:
+        pairs = snapshot_steps(snaps, idx_interval, paramfile, "AREPO")
+    else:
+        pairs = [(snap, idx * idx_interval) for idx, snap in enumerate(snaps)]
+    for snap, step in pairs:
+        convert_snapshot(snap, output, step, tu_fac, periods=cen,
+                         b_scale=1.0 / MU0_CODE_TO_GAUSS, a_powers=powers)
 
 
 if __name__ == "__main__":

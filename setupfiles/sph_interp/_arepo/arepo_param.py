@@ -26,10 +26,11 @@ default, matching how the tests are configured.  The full key set mirrors the
 one AREPO's strict parser expects for the suite's Config.sh, so AREPO never
 complains about a missing parameter.
 """
+import math
 import os
 
-# AREPO's compile-time adiabatic index (Config.sh GAMMA, default 5/3).  A test
-# whose dConstGamma differs needs AREPO rebuilt with -DGAMMA=... ; we warn.
+# AREPO's default adiabatic index (Config.sh GAMMA, 5/3).  A test whose
+# dConstGamma differs runs a GAMMA variant that codes/arepo/adapter.sh builds.
 AREPO_COMPILE_GAMMA = 5.0 / 3.0
 
 
@@ -60,6 +61,108 @@ def _f(vals, key, default=None):
 def _i(vals, key, default=None):
     v = _f(vals, key, None)
     return int(v) if v is not None else default
+
+
+# A bComove=1 gasoline run has G = 1 and rho_crit = 1 in code units (dHubble0 =
+# sqrt(8 pi/3)), and its tipsy header time is the scale factor a. The Gadget
+# family takes times as scale factors and steps in ln a.
+HUBBLE_H100_CGS = 3.2407789e-18     # the codes' HUBBLE: 100 km/s/Mpc in 1/s
+
+#: Gasoline's comoving tipsy variables as a**p times AREPO's snapshot ones:
+#: Velocities = sqrt(a)*xdot, MagneticField = a^2 B_phys (gasoline a^(3/2) B_phys),
+#: MagneticFieldDivergence = div_x of that field.
+COMOVING_A_POWERS = {"vel": -0.5, "B": -0.5, "divB": -0.5}
+
+
+def comoving_cosmology(gas):
+    """(H0, Omega0, OmegaLambda) of a bComove=1 gasoline .param, else None."""
+    if _i(gas, "bComove", 0) != 1:
+        return None
+    h0 = _f(gas, "dHubble0")
+    om, ol = _f(gas, "dOmega0", 1.0), _f(gas, "dLambda", 0.0)
+    if not h0 or h0 <= 0 or om <= 0 or ol < 0 or abs(om + ol - 1.0) > 1e-6:
+        raise ValueError("comoving .param needs dHubble0 > 0 and a flat matter + "
+                         "Lambda cosmology (dOmega0 + dLambda = 1)")
+    return h0, om, ol
+
+
+def cosmic_time(a, h0, om, ol):
+    """Age at scale factor a of a flat matter + Lambda universe."""
+    if ol == 0.0:
+        return 2.0 * a ** 1.5 / (3.0 * h0 * math.sqrt(om))
+    return (2.0 / (3.0 * h0 * math.sqrt(ol))
+            * math.asinh(math.sqrt(ol / om) * a ** 1.5))
+
+
+def scale_factor(t, h0, om, ol):
+    """Inverse of cosmic_time."""
+    if ol == 0.0:
+        return (1.5 * h0 * math.sqrt(om) * t) ** (2.0 / 3.0)
+    return ((om / ol) ** (1.0 / 3.0)
+            * math.sinh(1.5 * math.sqrt(ol) * h0 * t) ** (2.0 / 3.0))
+
+
+def comoving_run(gas, a_begin):
+    """Gadget-family settings for a bComove=1 run starting at scale factor
+    `a_begin`: ({key: value}, output scale factors), or None for a static run.
+
+    Outputs fall at gasoline's output times t_begin + k*iOutInterval*dDelta.
+    MaxSizeTimestep (a step in ln a) is dDelta at the end of the run, where it
+    spans the least ln a. UnitTime = dHubble0/HUBBLE gives the code H0;
+    UnitVelocity = 1/UnitTime and UnitMass = UnitTime^2 keep UnitLength =
+    UnitPressure = 1, so the sqrt(4 pi) gauss conversion is unchanged. G = 1 is
+    set directly: the codes check the IC mass against Omega0 * rho_crit."""
+    cosmo = comoving_cosmology(gas)
+    if cosmo is None:
+        return None
+    h0, om, ol = cosmo
+    dDelta = _f(gas, "dDelta")
+    nSteps = _i(gas, "nSteps", 0)
+    if not dDelta or dDelta <= 0 or nSteps <= 0 or not a_begin or a_begin <= 0:
+        raise ValueError("comoving run needs dDelta, nSteps and a start scale factor")
+    iOut = max(_i(gas, "iOutInterval", nSteps), 1)
+    t0 = cosmic_time(a_begin, h0, om, ol)
+    steps = list(range(iOut, nSteps + 1, iOut))
+    if not steps or steps[-1] != nSteps:
+        steps.append(nSteps)
+    outs = [scale_factor(t0 + k * dDelta, h0, om, ol) for k in steps]
+    a_end = outs[-1]
+    redto = _f(gas, "dRedTo")
+    if redto is not None and abs(a_end * (1.0 + redto) - 1.0) < 1e-6:
+        a_end = 1.0 / (1.0 + redto)
+    outs = [min(a, a_end) for a in outs[:-1]] + [a_end]
+    unit_time = h0 / HUBBLE_H100_CGS
+    vals = {
+        "ComovingIntegrationOn": 1,
+        "Omega0": om, "OmegaLambda": ol, "OmegaBaryon": om, "HubbleParam": 1.0,
+        "TimeBegin": a_begin, "TimeMax": a_end,
+        "MaxSizeTimestep": dDelta * h0 * math.sqrt(om / a_end ** 3 + ol),
+        "OutputListOn": 1,
+        "TimeOfFirstSnapshot": a_begin,
+        "TimeBetSnapshot": (a_end / a_begin) ** (1.0 / len(outs)),
+        "TimeBetStatistics": (a_end - a_begin) / len(outs),
+        "UnitLength_in_cm": 1.0,
+        "UnitVelocity_in_cm_per_s": 1.0 / unit_time,
+        "UnitMass_in_g": unit_time ** 2,
+        "GravityConstantInternal": 1.0,
+    }
+    return vals, [a_begin] + outs
+
+
+def apply_comoving(P, gas, a_begin, list_path, add=()):
+    """P with the comoving settings of `gas` applied and its output list written
+    to `list_path`; P unchanged for a static run. A key P lacks is appended only
+    if named in `add` (each code's parser rejects tags it does not know)."""
+    run = comoving_run(gas, a_begin)
+    if run is None:
+        return P
+    vals, outputs = run
+    vals["OutputListFilename"] = list_path
+    with open(list_path, "w") as f:
+        f.write("".join("%.15g\n" % a for a in outputs))
+    have = {k for k, _ in P if k}
+    P = [(k, vals.get(k, v)) if k else (k, v) for k, v in P]
+    return P + [(k, vals[k]) for k in add if k in vals and k not in have]
 
 
 def build_param_values(gas, init_cond_file, output_dir,
@@ -278,24 +381,26 @@ def max_mem_size(ranks, cap=8000):
 
 def write_run_param(gas_param_path, out_path, init_cond_file, output_dir,
                     boxsize=None, grav=None, extra=None, gamma_warn=True,
-                    ranks=None):
+                    ranks=None, ic_time=None):
     """Write a fresh AREPO `param.txt` at `out_path` from the gasoline `.param`
     at `gas_param_path`.  Returns the parsed gasoline dict (handy for the caller
     to reuse, e.g. for the LONG_Y/LONG_Z build decision).  `ranks` (the run's
-    MPI ranks on this node) sizes MaxMemSize with max_mem_size()."""
+    MPI ranks on this node) sizes MaxMemSize with max_mem_size().  `ic_time` is
+    the IC's tipsy header time, the start scale factor of a comoving run."""
     if ranks:
         extra = {"MaxMemSize": max_mem_size(ranks), **(extra or {})}
     gas = read_gasoline_param(gas_param_path)
     if gamma_warn:
         g = _f(gas, "dConstGamma")
         if g is not None and abs(g - AREPO_COMPILE_GAMMA) > 1e-3:
-            print("WARNING: gasoline dConstGamma=%.6g but AREPO was compiled "
-                  "with GAMMA=%.6g (5/3). Rebuild AREPO with -DGAMMA=%.6g for a "
-                  "correct EOS." % (g, AREPO_COMPILE_GAMMA, g))
+            print("NOTE: gasoline dConstGamma=%.6g; the default AREPO build has "
+                  "GAMMA=5/3, so this run needs a GAMMA=%.6g build." % (g, g))
     P = build_param_values(gas, init_cond_file, output_dir,
                            boxsize=boxsize, grav=grav, extra=extra)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".",
                 exist_ok=True)
+    P = apply_comoving(P, gas, ic_time,
+                       os.path.join(os.path.dirname(out_path), "outputs_a.txt"))
     with open(out_path, "w") as f:
         f.write(_format(P))
     return gas

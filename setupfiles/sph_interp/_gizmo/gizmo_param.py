@@ -32,10 +32,17 @@ The gasoline-param reader is shared with the AREPO generator.
 """
 import os
 
-from sph_interp._arepo.arepo_param import read_gasoline_param, _f, _i
+from sph_interp._arepo.arepo_param import (read_gasoline_param, _f, _i,
+                                           apply_comoving)
 
-#: GIZMO compile-time adiabatic index (Config EOS_GAMMA, default 5/3).
+#: GIZMO's default adiabatic index (Config EOS_GAMMA, 5/3); codes/gizmo/adapter.sh
+#: builds an EOS_GAMMA variant for a test whose dConstGamma differs.
 GIZMO_COMPILE_GAMMA = 5.0 / 3.0
+
+#: Gasoline's comoving tipsy variables as a**p times GIZMO's snapshot ones:
+#: Velocities = sqrt(a)*xdot, MagneticField = physical B (gasoline a^(3/2) B_phys),
+#: DivergenceOfMagneticField = physical div(B).
+COMOVING_A_POWERS = {"vel": -0.5, "B": 1.5, "divB": 2.5}
 
 
 def build_param_values(gas, init_cond_file, output_dir, boxsize=None,
@@ -152,19 +159,23 @@ def _format(P):
 
 def write_run_param(gas_param_path, out_path, init_cond_file, output_dir,
                     boxsize=None, mhd=False, grav=None, extra=None,
-                    gamma_warn=True):
+                    gamma_warn=True, ic_time=None):
     """Write a GIZMO parameterfile at `out_path` from the gasoline `.param`.
-    Returns the parsed gasoline dict."""
+    `ic_time` is the IC's tipsy header time, the start scale factor of a
+    comoving run. Returns the parsed gasoline dict."""
     gas = read_gasoline_param(gas_param_path)
     if gamma_warn:
         g = _f(gas, "dConstGamma")
         if g is not None and abs(g - GIZMO_COMPILE_GAMMA) > 1e-3:
-            print("WARNING: gasoline dConstGamma=%.6g but GIZMO compiled with "
-                  "EOS_GAMMA=%.6g (5/3). Rebuild GIZMO with EOS_GAMMA=%.6g."
-                  % (g, GIZMO_COMPILE_GAMMA, g))
+            print("NOTE: gasoline dConstGamma=%.6g; the default GIZMO build has "
+                  "EOS_GAMMA=5/3, so this run needs an EOS_GAMMA=%.6g build."
+                  % (g, g))
     P = build_param_values(gas, init_cond_file, output_dir, boxsize=boxsize,
                            mhd=mhd, grav=grav, extra=extra)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
+    P = apply_comoving(P, gas, ic_time,
+                       os.path.join(os.path.dirname(out_path), "outputs_a.txt"),
+                       add=("Omega0", "OmegaLambda", "OmegaBaryon", "HubbleParam"))
     with open(out_path, "w") as f:
         f.write(_format(P))
     return gas

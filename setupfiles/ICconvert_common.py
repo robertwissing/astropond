@@ -8,7 +8,7 @@ itself rather than being told by the caller.
 import os
 
 __all__ = ["has_nonzero_b", "find_sibling_param", "gadget_particle_argv",
-           "read_gasoline_param"]
+           "read_gasoline_param", "comoving_ic"]
 
 
 def read_gasoline_param(path, missing="empty", duplicates="last"):
@@ -61,6 +61,26 @@ def find_sibling_param(tipsy_input):
         base = base.rsplit(".", 1)[0]
     cand = base + ".param"
     return cand if os.path.exists(cand) else None
+
+
+def comoving_ic(tipsy_input, hdf5_output, powers):
+    """Bring the GADGET IC of a bComove=1 run from gasoline's comoving variables
+    to a code's own; returns the start scale factor (the tipsy header time), or
+    None with the IC untouched for a static run. `powers` gives gasoline's
+    variables as a**p times the code's snapshot ones, so the IC carries a**-p."""
+    import numpy as np
+    from sph_interp._arepo.arepo_param import comoving_cosmology
+    from sph_interp._arepo.arepo_param import read_gasoline_param as read_param
+    from sph_interp.export import scale_hdf5_fields
+    param = find_sibling_param(tipsy_input)
+    if param is None or comoving_cosmology(read_param(param)) is None:
+        return None
+    a = float(np.fromfile(tipsy_input, dtype=">f8", count=1)[0])
+    scale_hdf5_fields(hdf5_output, {"Velocities": a ** -powers["vel"],
+                                    "MagneticField": a ** -powers["B"]}, time=a)
+    print("Comoving IC at a = %.6g: Velocities x a^%g, MagneticField x a^%g"
+          % (a, -powers["vel"], -powers["B"]))
+    return a
 
 
 def gadget_particle_argv(args):

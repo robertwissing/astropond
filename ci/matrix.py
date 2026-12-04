@@ -5,6 +5,7 @@
     matrix.py args ID CODE                       runtest.sh arguments of a row
     matrix.py get ID COLUMN                      one cell of a row
     matrix.py rows --code CODE [--tier ...]      ids the gate admits for CODE
+    matrix.py label CODE                         CODE's name (runtest.sh support)
 
 The core tier is the core rows; the full tier is every row. CODE is the
 runtest.sh code number. `rows` asks `RUNTEST_GATE_ONLY=1 runtest.sh` for each
@@ -20,7 +21,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MATRIX = os.path.join(ROOT, "ci", "matrix.tsv")
 COLUMNS = ("id", "test", "nsmooth", "nres", "distrib", "regtol", "tier",
-           "flags", "skip", "extra")
+           "flags", "skip", "extra", "render")
 
 
 def load(path=MATRIX):
@@ -95,12 +96,17 @@ def main(argv=None):
     p = sub.add_parser("get")
     p.add_argument("id")
     p.add_argument("column", choices=COLUMNS)
+    p = sub.add_parser("label")
+    p.add_argument("code", type=int)
     p = sub.add_parser("rows")
     p.add_argument("--code", type=int, required=True)
     p.add_argument("--tier", choices=("core", "full"), default="core")
     p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
 
+    if a.cmd == "label":
+        print(code_label(a.code))
+        return 0
     rows = load()
     if a.cmd in ("args", "get"):
         row = next((r for r in rows if r["id"] == a.id), None)

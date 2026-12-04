@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run every core row the gate admits for one code from the glass jobs' ICs,
 # then the row's analysis. Per row, OUT/ID/ holds runtest.log, analysis.log,
-# the analysis figures, metrics.json and result.json; ci/code_report.py judges
+# the analysis figures (labelled with the code's name, plus render maps at the
+# row's render time), metrics.json and result.json; ci/code_report.py judges
 # them.
 #
 #   ci/run_code.sh CODE IC_DIR [OUT]   CODE = runtest.sh code number
@@ -18,6 +19,7 @@ icdir=$(cd "$2" && pwd)
 out=${3:-ci_out/code}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
+label=$(python ci/matrix.py label "$code")
 
 result() {  # id test status seconds rundir note
     python - "$out/$1/result.json" "$code" "$@" <<'EOF'
@@ -60,8 +62,10 @@ for id in $(python ci/matrix.py rows --code "$code"); do
     fi
 
     eval "set -- $(python ci/matrix.py get "$id" flags)"
+    t=$(python ci/matrix.py get "$id" render)
+    [ -z "$t" ] || set -- "$@" --render --render-times "$t" --render-res 256
     ANALYSIS_METRICS_JSON="$d/metrics.json" MPLBACKEND=Agg \
-        python "setupfiles/IC_analysis_$test.py" "$rundir" "$@" --save "$d/$id" > "$d/analysis.log" 2>&1
+        python "setupfiles/IC_analysis_$test.py" "$rundir" "$@" --labels "$label" --save "$d/$id" > "$d/analysis.log" 2>&1
     arc=$?
     if [ "$arc" -ne 0 ]; then
         tail -30 "$d/analysis.log"

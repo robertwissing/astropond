@@ -248,6 +248,28 @@ def _resolve_tufac(tipsy_input):
         return 1.0
 
 
+def _fill_vacuum(res, vol, contrast=1e-3):
+    """Fill the near-empty cells around an isolated object with gas at rest at
+    `contrast` times the box's mean density and the object's mass-weighted mean
+    temperature, since a cell of almost no mass stalls AREPO's timestep (the grid
+    codes get the same background from gridic.fill_vacuum). Returns that density."""
+    from sph_interp.export import AREPO_TEMPERATURE, AREPO_VELOCITY
+    d = res.data
+    rho = np.asarray(d["rho"], np.float64)
+    m = rho * vol
+    rho_bg = contrast * m.sum() / vol.sum()
+    low = rho < rho_bg
+    for k in AREPO_TEMPERATURE:
+        if k in d:
+            t = np.asarray(d[k], np.float64)
+            d[k] = np.where(low, (m * t).sum() / m.sum(), t)
+    for k in AREPO_VELOCITY:
+        if k in d:
+            d[k] = np.where(low, 0.0, d[k])
+    d["rho"] = np.where(low, rho_bg, rho)
+    return rho_bg
+
+
 def regrid_amr_petkova(tipsy_input, output_ic, gridsize, fields, tu_fac=None,
                        periodic=None, nsmooth=64, method="petkova",
                        include_occupied=True):
@@ -265,7 +287,7 @@ def regrid_amr_petkova(tipsy_input, output_ic, gridsize, fields, tu_fac=None,
       * periodic -> the octree tiles the actual (possibly non-cubic) box, deposit on
         a periodic VoronoiGrid; the AREPO BoxSize is the X period (y/z via LONG_*).
       * non-periodic -> bggrid isolated framing (box enlarged to >= 2*gas_extent,
-        cubic, void-filled); for collapse/blob ICs."""
+        cubic, void-filled, the gas centred in it); for collapse/blob ICs."""
     from sph_interp import from_tipsy, interpolate, VoronoiGrid, to_arepo
     from sph_interp.export import _frame_coords, AREPO_TEMPERATURE
     from sph_interp.particles import read_param_periodic, _read_param_box
@@ -283,6 +305,10 @@ def regrid_amr_petkova(tipsy_input, output_ic, gridsize, fields, tu_fac=None,
     box = _read_param_box(tipsy_input)
     p = from_tipsy(tipsy_input, fields=fields, nsmooth=nsmooth, periodic=periodic,
                    box=box)
+    if not periodic:
+        # frame the gas at the centre of its enlarged cube, away from the mesh's
+        # periodic seam (ICconvert_arepototipsy centres on BoxSize/2)
+        p.box = np.full(3, 2.0 * float((p.pos.max(axis=0) - p.pos.min(axis=0)).max()))
     # generators: bggrid-equivalent octree (frames p.pos internally into [0, box]).
     gen, box = bggrid_generators(p, gridsize, periodic=periodic,
                                  include_occupied=include_occupied)
@@ -301,6 +327,8 @@ def regrid_amr_petkova(tipsy_input, output_ic, gridsize, fields, tu_fac=None,
         L = float(box[0])
         target = VoronoiGrid.from_points(gen, bounds=[[0.0, L]] * 3, periodic=False)
         res = interpolate(p, target, method=method, values=list(fields))
+        rho_bg = _fill_vacuum(res, target.volumes())
+        print(f"  background density {rho_bg:.3g} in the empty cells")
         to_arepo(res, output_ic, tu_fac=tu_fac, preframed_boxsize=L)
     return output_ic, float(box[0])
 

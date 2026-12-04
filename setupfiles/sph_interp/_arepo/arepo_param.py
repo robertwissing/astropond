@@ -86,7 +86,8 @@ def build_param_values(gas, init_cond_file, output_dir,
     # Self-gravity (isolated collapse: evrard, polytrope). None -> auto-detect from
     # bDoGravity in the gasoline .param (matches the Gadget-family generators). Needs
     # the Arepo_grav binary (Config_grav.sh: SELFGRAVITY + GRAVITY_NOT_PERIODIC +
-    # ADAPTIVE_HYDRO_SOFTENING). The mesh box stays periodic; gravity is open.
+    # ADAPTIVE_HYDRO_SOFTENING). The mesh box stays periodic; gravity is open, so
+    # PeriodicBoundariesOn (gravity's periodicity only) is 0.
     if grav is None:
         grav = _i(gas, "bDoGravity", 0) == 1
 
@@ -121,7 +122,7 @@ def build_param_values(gas, init_cond_file, output_dir,
         ("HubbleParam", 1.0),
         (None, None),
         ("BoxSize", boxsize),
-        ("PeriodicBoundariesOn", 1),
+        ("PeriodicBoundariesOn", 0 if grav else 1),
         ("ComovingIntegrationOn", 0),
         (None, None),
         ("MaxMemSize", 8000),

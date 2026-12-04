@@ -195,6 +195,11 @@ def _periods_from_param(paramfile):
     return None
 
 
+def _isolated(paramfile):
+    """True when the gasoline .param says bPeriodic = 0."""
+    return int(float(read_gasoline_param(paramfile).get("bPeriodic", 1))) == 0
+
+
 def convertfile(entry, output, idx_interval=1, paramfile=None):
     os.makedirs(output, exist_ok=True)
     if os.path.isdir(entry):
@@ -221,11 +226,13 @@ def convertfile(entry, output, idx_interval=1, paramfile=None):
         tu_fac = _get_tufac(output)
     print(f"  dTuFac (u = dTuFac*T) = {tu_fac:g}")
     periods = _periods_from_param(paramfile)
+    isolated = _isolated(paramfile)
     if periods is None:
         with h5py.File(snaps[0], "r") as f:
             box = float(np.atleast_1d(f["Header"].attrs["BoxSize"])[0])
         periods = (box, box, box)
-        print(f"  (no .param) assuming cubic box {box:g}; per-axis centring "
+        print(f"  isolated run: centred on the cubic box {box:g}" if isolated else
+              f"  (no .param) assuming cubic box {box:g}; per-axis centring "
               "falls back to the data centroid.")
     else:
         print(f"  box periods from .param: {periods}")
@@ -255,9 +262,10 @@ def convertfile(entry, output, idx_interval=1, paramfile=None):
     write_log(os.path.join(output, output + ".log"), periods, energy_txt,
               tu_fac=tu_fac)
 
-    # only pass periods for centring when they came from the .param (else let
-    # convert_snapshot use the per-axis data centroid).
-    cen = periods if paramfile and _periods_from_param(paramfile) else None
+    # only pass periods for centring when they came from the .param, or for an
+    # isolated run, whose gas the forward converter centred in the cubic box
+    # (else let convert_snapshot use the per-axis data centroid).
+    cen = periods if (paramfile and _periods_from_param(paramfile)) or isolated else None
     # AREPO outputs B in Gauss -> divide by sqrt(4pi) back to gasoline mu0=1 units.
     for idx, snap in enumerate(snaps):
         convert_snapshot(snap, output, idx * idx_interval, tu_fac, periods=cen,

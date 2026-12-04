@@ -208,9 +208,11 @@ IC_BOX = [-1.0, 1.0, -1.0, 1.0]    # default render domain (the [-1,1]^2 IC box)
 
 
 def render_spec():
-    """The x-y density map (slug 'rho')."""
-    return RenderSpec(1, 2, 7, r"$\rho$", True, "slice", None, "inferno", False,
-                      slug="rho")
+    """The x-y density map (slug 'rho'), on a fixed log range around the
+    analytic 1 (pre-shock far field) .. 64 (post-shock), so codes compare."""
+    return RenderSpec(1, 2, 7, r"$\rho$", True, "slice",
+                      lambda p, proj: None if proj == "column" else (0.1, 100.0),
+                      "inferno", False, slug="rho")
 
 
 def do_render(inputs, labels, t, args, save, reference=None):

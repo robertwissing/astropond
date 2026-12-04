@@ -369,7 +369,11 @@ def plot_energy_vs_time(inputs, labels, save=None, ref_table=None):
 def do_render(inputs, labels, t, args, save):
     """Render the density field at the comparison time."""
     entries = list(zip(labels, inputs))
-    spec = RenderSpec(1, 2, 7, r"$\rho$", True, "slice", None, "inferno", False)
+    # fixed log range (the t=0.8 core reaches ~20 at these resolutions), so
+    # runs and codes compare
+    spec = RenderSpec(1, 2, 7, r"$\rho$", True, "slice",
+                      lambda p, proj: None if proj == "column" else (0.01, 30.0),
+                      "inferno", False)
     times = None if t is None else [t]
     extent = args.render_extent if args.render_extent else [-1.0, 1.0, -1.0, 1.0]
     render_panels(entries, spec, times=times, n=args.render_n,

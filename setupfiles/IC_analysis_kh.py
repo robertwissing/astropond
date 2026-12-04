@@ -74,15 +74,23 @@ KH_RENDER_EXTENT = (-0.5, 0.5, -0.5, 0.5)
 
 
 def render_specs(params):
+    # fixed colour ranges, so runs and codes compare: the two layers' density
+    # and entropy, and the IC pressure P0 = 1/(gamma M^2) +- 8%
+    rhodiff, mach = params.get("rhodiff", 2.0), params.get("mach", np.sqrt(6) / 5)
+    P0 = 1.0 / (GAMMA * mach ** 2)
+    rho = tuple(sorted((1.0, rhodiff)))
+    ent = tuple(sorted((P0, P0 / rhodiff ** GAMMA)))
     specs = [
         RenderSpec(axis1=1, axis2=2, quantity=7, label="density",
-                   log=True, project="average", extent=KH_RENDER_EXTENT),
+                   log=True, project="average", clim=lambda p, proj: rho,
+                   extent=KH_RENDER_EXTENT),
         RenderSpec(1, 2, thermal_pressure(GAMMA), "pressure",
-                   log=False, project="average", cmap="viridis",
+                   log=False, project="average",
+                   clim=lambda p, proj: (0.92 * P0, 1.08 * P0), cmap="viridis",
                    extent=KH_RENDER_EXTENT),
         RenderSpec(1, 2, entropy_function(GAMMA), "entropy",
-                   log=False, project="average", cmap="magma",
-                   extent=KH_RENDER_EXTENT),
+                   log=False, project="average", clim=lambda p, proj: ent,
+                   cmap="magma", extent=KH_RENDER_EXTENT),
     ]
     if params.get("B0", 0.0) > 0.0:
         bdiv = dict(log=False, project="average", cmap="RdBu_r",
@@ -106,7 +114,7 @@ def render_specs(params):
 # KH billows) always, and the in-plane magnetic field (Bx, By from the BField
 # aux -- field lines stretched along the billows) for magnetised runs.
 def stream_specs(params):
-    specs = [StreamSpec(1, 2, 4, 5, "velocity")]
+    specs = [StreamSpec(1, 2, 4, 5, "velocity", clim=(0.0, 0.6))]   # layers at +-0.5
     if params.get("B0", 0.0) > 0.0:
         specs.append(StreamSpec(1, 2, aux_component("BField", 0),
                                 aux_component("BField", 1), "B"))

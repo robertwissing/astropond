@@ -181,6 +181,8 @@ def do_render(inputs, labels, args, save, is3d=False, bless=False,
     else:
         bless_times = times
     planes = PLANES_3D if is3d else [PLANE_XY]
+    if is3d and args.render_planes:
+        planes = [p for p in planes if p[0] in args.render_planes]
     # Reference overlay is opt-in (--reference) and only for a single input.
     ref_dir = (resolve_reference_dir(inputs[0], reference)
                if reference is not None and len(inputs) == 1 else None)
@@ -451,6 +453,9 @@ def main():
     parser.add_argument("--reg-tol", type=float, default=None,
                         help="CI gate: exit non-zero if the worst RMS residual "
                              "vs the regression baseline exceeds this tolerance")
+    parser.add_argument("--render-planes", nargs="+", default=None,
+                        choices=[p[0] for p in PLANES_3D],
+                        help="3-D vortex: the mid-planes to render (default all)")
     args = parser.parse_args()
     check_residual_args(parser, args)
     params = params_from_args(args, PARAM_SPEC)

@@ -255,14 +255,16 @@ def do_render(inputs, labels, args, save):
         z mid-plane -- shows the particle distribution itself).
     All forward the generic --render-* flags."""
     entries = list(zip(labels, inputs))
-    streamline_panels(entries, StreamSpec(1, 2, 4, 5, "velocity"),
+    # fixed colour ranges, so runs and codes compare: |v| up to the IC's peak
+    # v_phi = 1, density within 10% of the IC's uniform 1
+    streamline_panels(entries, StreamSpec(1, 2, 4, 5, "velocity", clim=(0.0, 1.0)),
                       times=args.render_times, n=args.render_n,
                       res=min(args.render_res or 64, 128),
                       save=(f"{save}_stream_velocity" if save else None),
                       extent=args.render_extent,
                       title="Gresho vortex velocity streamlines")
     rho_spec = RenderSpec(1, 2, 7, "density", log=False, project="average",
-                          cmap="viridis")
+                          clim=lambda p, proj: (0.9, 1.1), cmap="viridis")
     render_panels(entries, rho_spec, times=args.render_times,
                   n=args.render_n, res=args.render_res,
                   save=(f"{save}_rho" if save else None),

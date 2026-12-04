@@ -153,11 +153,12 @@ def styled(key, axis1, axis2, quantity, *, label, project="slice", clim=None,
 # vector components, each either a tgdata COLUMN INDEX (e.g. 4, 5 for vx, vy) or
 # a CALLABLE quantity(fn, tgdata, ngas) -> per-particle array (e.g.
 # aux_component('BField', 0)). Lines are colored by the in-plane magnitude with
-# `cmap`; `density` is matplotlib streamplot's line density.
+# `cmap`; `density` is matplotlib streamplot's line density; `clim` (lo, hi)
+# fixes the colour range of the magnitude (None: each figure's own).
 StreamSpec = namedtuple(
     "StreamSpec",
-    ["axis1", "axis2", "qx", "qy", "label", "cmap", "density", "extent"])
-StreamSpec.__new__.__defaults__ = ("flow", "viridis", 1.4, None)
+    ["axis1", "axis2", "qx", "qy", "label", "cmap", "density", "extent", "clim"])
+StreamSpec.__new__.__defaults__ = ("flow", "viridis", 1.4, None, None)
 
 
 # --------------------------------------------------------------------------- #
@@ -1499,6 +1500,7 @@ def streamline_panels(entries, spec, times=None, n=4, res=64, save=None,
                         va="center", transform=ax.transAxes)
                 continue
             strm = ax.streamplot(gx, gy, QX, QY, color=mag, cmap=spec.cmap,
+                                 norm=plt.Normalize(*spec.clim) if spec.clim else None,
                                  density=spec.density, linewidth=0.8,
                                  arrowsize=0.7, zorder=2)
         axes[0].set_ylabel("xyz"[spec.axis2 - 1])

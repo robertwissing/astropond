@@ -530,7 +530,7 @@ def render_specs(betain, select):
                           slug=slug)
 
     specs = [
-        (spec(7, r"$\rho$", "rho", "inferno"), "rho"),
+        (spec(7, r"$\rho$", "rho", "inferno", clim=(1e-2, 4.0)), "rho"),   # 4: strong-shock compression
         (spec(ke_density(), r"$\frac{1}{2}\rho v^2$", "Ekin", "viridis",
               clim=(1e-3, 100.0)), "Ekin"),
         (spec(thermal_pressure(GAMMA), r"$P$", "P", "inferno",

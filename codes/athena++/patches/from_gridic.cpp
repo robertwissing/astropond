@@ -16,6 +16,7 @@
 // POSITION (mesh_size.x1min + dx), so any MeshBlock decomposition works.
 //
 // athinput:  <problem> input_filename = ic_gridic.bin  (default)
+//            <gravity> four_pi_G (self-gravity builds, --grav mg)
 // A hydro GridIC (mhd flag 0) on an MHD build runs with B=0.
 //========================================================================================
 
@@ -103,6 +104,11 @@ void LoadGridIC(const std::string &filename) {
 }
 
 }  // namespace
+
+//----------------------------------------------------------------------------------------
+void Mesh::InitUserMeshData(ParameterInput *pin) {
+  if (SELF_GRAVITY_ENABLED) SetFourPiG(pin->GetReal("gravity", "four_pi_G"));
+}
 
 //----------------------------------------------------------------------------------------
 void MeshBlock::ProblemGenerator(ParameterInput *pin) {

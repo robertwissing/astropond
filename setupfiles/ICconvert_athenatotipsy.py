@@ -15,6 +15,8 @@ the dTuFac stamp the analyses need.
   idx_interval  snapshot stride (= iOutInterval): out2.K -> <output>.{K*stride:05d}.
   paramfile     original gasoline .param (boxlen + gamma + dTuFac units).
 
+With bDoGravity the potential column comes from gridic.cell_potential; an
+isolated run (bPeriodic=0) takes its box from the output's root grid.
 Uniform mesh only (first cut — matches the from_gridic pgen; a future
 SMR/AMR mode would pass level=None and per-cell dx). Athena++ numbers
 out2.00000 at t=0, so the k=0 label mapping matches RAMSES/GIZMO.
@@ -29,7 +31,7 @@ from ICconvert_common import read_gasoline_param
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from sph_interp.gridic import cells_to_tipsy
+from sph_interp.gridic import cells_to_tipsy, cell_potential
 from sph_interp.particles import read_param_tufac
 from ICconvert_arepototipsy import write_log, _periods_from_param
 
@@ -37,7 +39,7 @@ _DEF_VIS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                         "codes", "athena++", "athena", "vis", "python")
 
 
-def convert_output(athdf, fname, output, out_idx, gamma, tu_fac):
+def convert_output(athdf, fname, output, out_idx, gamma, tu_fac, grav=False):
     d = athdf(fname)
     t = float(d["Time"])
     # cell-centred coordinates and per-axis uniform spacing (slab boxes have
@@ -65,8 +67,11 @@ def convert_output(athdf, fname, output, out_idx, gamma, tu_fac):
     mhd = "Bcc1" in d
     if mhd:
         kw = {"bx": flat(d["Bcc1"]), "by": flat(d["Bcc2"]), "bz": flat(d["Bcc3"])}
+    dxs = np.full(rho.size, dx)
+    if grav:
+        kw["phi"] = cell_potential(flat(X), flat(Y), flat(Z), dxs, flat(rho) * dx ** 3)
     cells_to_tipsy(output, out_idx, flat(X), flat(Y), flat(Z),
-                   np.full(rho.size, dx), flat(rho),
+                   dxs, flat(rho),
                    flat(d["vel1"]), flat(d["vel2"]), flat(d["vel3"]),
                    flat(u) / tu_fac, time=t, **kw)
     print(f"  out2.{out_idx:05d}: {rho.size} cells -> tipsy "
@@ -93,12 +98,16 @@ def convertfile(rundir, output, idx_interval, paramfile, athena_vis=None):
         tu_fac = 1.0
     print(f"  dTuFac (u = dTuFac*T) = {tu_fac:g}")
     periods = _periods_from_param(paramfile) or (boxlen, boxlen, boxlen)
+    if int(float(gas.get("bPeriodic", 1))) == 0:
+        d0 = athdf(outs[0])
+        periods = tuple(float(d0[f"RootGridX{a}"][1] - d0[f"RootGridX{a}"][0]) for a in (1, 2, 3))
+    grav = int(float(gas.get("bDoGravity", 0))) == 1
     write_log(os.path.join(output, output + ".log"), periods, energy_txt=None,
               tu_fac=tu_fac)
 
     print(f"Found {len(outs)} Athena++ output(s)")
     for k, fname in enumerate(outs):
-        convert_output(athdf, fname, output, k * idx_interval, gamma, tu_fac)
+        convert_output(athdf, fname, output, k * idx_interval, gamma, tu_fac, grav=grav)
 
 
 if __name__ == "__main__":

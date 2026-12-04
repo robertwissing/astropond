@@ -16,7 +16,13 @@ which also writes the BFieldx/y/z + smoothlength aux the analysis reads.
   rundir        RAMSES run dir containing output_NNNNN/.
   output        run name / output dir for the tipsy snapshots.
   idx_interval  snapshot stride (= iOutInterval): output_K -> <output>.{K*stride:05d}.
-  paramfile     original gasoline .param (boxlen + dTuFac).
+  paramfile     original gasoline .param (box periods + dTuFac).
+
+RAMSES ran a cube of side dxPeriod (ICconvert_tipsytoramses.py); the cells
+whose centres lie inside the .param's box are kept, shifted to the centred box.
+An isolated run (bPeriodic=0) keeps its whole cube (side = the output's boxlen);
+with bDoGravity the potential column comes from gridic.cell_potential, since
+amr2cell does not read the gravity files.
 
 amr2cell columns: x,y,z (cell centre, code units [0,1]), dx, icpu, ilevel, then the
 RAMSES hydro vars IN FILE ORDER (hydro/output_hydro.f90, primitive mode; shared by
@@ -36,7 +42,7 @@ from ICconvert_common import read_gasoline_param
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from sph_interp.gridic import cells_to_tipsy
+from sph_interp.gridic import cells_to_tipsy, cell_potential
 from sph_interp.particles import read_param_tufac
 from ICconvert_arepototipsy import write_log, _periods_from_param
 
@@ -84,25 +90,28 @@ def _run_amr2cell(amr2cell, indir, outpath, lmax):
     return flat.reshape(-1, ncols)
 
 
-def _info_time(indir):
-    """Physical time of a RAMSES output from its info_NNNNN.txt (0.0 if absent)."""
+def _info(indir, key):
+    """A value of a RAMSES output's info_NNNNN.txt (0.0 if absent)."""
     num = os.path.basename(indir.rstrip("/")).split("_")[-1]
     info = os.path.join(indir, f"info_{num}.txt")
     if os.path.exists(info):
         for line in open(info):
-            if line.split("=")[0].strip() == "time":
+            if line.split("=")[0].strip() == key:
                 return float(line.split("=")[1])
     return 0.0
 
 
-def convert_output(amr2cell, indir, output, out_idx, boxlen, gamma, tu_fac,
-                   lmax, mhd, tmpdir):
+def convert_output(amr2cell, indir, output, out_idx, periods, gamma, tu_fac,
+                   lmax, mhd, tmpdir, grav=False):
     rows = _run_amr2cell(amr2cell, indir,
                          os.path.join(tmpdir, f"cells_{out_idx:05d}.txt"), lmax)
-    # geometry: code units [0,1] -> gasoline-centred box [-boxlen/2, boxlen/2]
-    x = (rows[:, 0] - 0.5) * boxlen
-    y = (rows[:, 1] - 0.5) * boxlen
-    z = (rows[:, 2] - 0.5) * boxlen
+    ncube = rows.shape[0]
+    # geometry: code units [0,1] of the cube of side periods[0]; the box is its
+    # [0, period) corner per axis -> gasoline-centred [-period/2, period/2)
+    boxlen = periods[0]
+    pos = rows[:, :3] * boxlen
+    rows = rows[np.all(pos < np.asarray(periods), axis=1)]
+    x, y, z = (rows[:, a] * boxlen - 0.5 * periods[a] for a in range(3))
     dx = rows[:, 3] * boxlen
     var = rows[:, 6:]                       # the nvarh hydro variables
     mhd = mhd or var.shape[1] >= NVAR_MHD   # auto-detect the MHD layout
@@ -118,10 +127,12 @@ def convert_output(amr2cell, indir, output, out_idx, boxlen, gamma, tu_fac,
         bx = 0.5 * (var[:, vmap["Bxl"]] + var[:, vmap["Bxr"]])
         by = 0.5 * (var[:, vmap["Byl"]] + var[:, vmap["Byr"]])
         bz = 0.5 * (var[:, vmap["Bzl"]] + var[:, vmap["Bzr"]])
-    t = _info_time(indir)
+    t = _info(indir, "time")
+    phi = cell_potential(x, y, z, dx, rho * dx ** 3) if grav else None
     cells_to_tipsy(output, out_idx, x, y, z, dx, rho, vx, vy, vz, T,
-                   bx=bx, by=by, bz=bz, time=t)
-    print(f"  output_{out_idx:05d}: {rows.shape[0]} leaf cells -> tipsy "
+                   bx=bx, by=by, bz=bz, phi=phi, time=t)
+    kept = "" if rows.shape[0] == ncube else f" (of {ncube} in the cube)"
+    print(f"  output_{out_idx:05d}: {rows.shape[0]} leaf cells{kept} -> tipsy "
           f"(t={t:.6g}, {'MHD' if mhd else 'hydro'})")
 
 
@@ -147,6 +158,9 @@ def convertfile(rundir, output, idx_interval, paramfile, amr2cell=None,
         tu_fac = 1.0
     print(f"  dTuFac (u = dTuFac*T) = {tu_fac:g}")
     periods = _periods_from_param(paramfile) or (boxlen, boxlen, boxlen)
+    if int(float(gas.get("bPeriodic", 1))) == 0:
+        periods = (_info(outs[0], "boxlen"),) * 3
+    grav = int(float(gas.get("bDoGravity", 0))) == 1
     # Stamp dTuFac so the analysis's read_tufac() recovers u = dTuFac*T from the
     # snapshot temperature column (T = u/tu_fac below); a header-only .log would
     # otherwise default it to 1.0 and undercount E_therm by dTuFac.
@@ -157,8 +171,8 @@ def convertfile(rundir, output, idx_interval, paramfile, amr2cell=None,
     os.makedirs(tmpdir, exist_ok=True)
     print(f"Found {len(outs)} RAMSES output(s); amr2cell={amr2cell}")
     for k, indir in enumerate(outs):
-        convert_output(amr2cell, indir, output, k * idx_interval, boxlen, gamma,
-                       tu_fac, lmax, mhd, tmpdir)
+        convert_output(amr2cell, indir, output, k * idx_interval, periods, gamma,
+                       tu_fac, lmax, mhd, tmpdir, grav=grav)
 
 
 if __name__ == "__main__":

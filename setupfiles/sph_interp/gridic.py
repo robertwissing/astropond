@@ -36,6 +36,8 @@ from .solenoidal import project_solenoidal
 
 MAGIC = 0x47524943          # 'GRIC'
 VERSION = 1
+FIELDS = ("rho", "vx", "vy", "vz", "P")
+FACES = ("Bx_l", "Bx_r", "By_l", "By_r", "Bz_l", "Bz_r")
 
 
 def _with_v2(p):
@@ -94,8 +96,7 @@ def write_grid_ic(source, path, npx, method="petkova", mhd=False, box=None,
 
     source : a tipsy snapshot path, or a `Particles` instance.
     path   : output GridIC file.
-    npx    : cells per axis (int -> cubic; for RAMSES use 2**levelmax). A (3,)
-             tuple is allowed but the codes' base grids are cubic.
+    npx    : cells per axis (int -> cubic), or a (3,) tuple of per-axis counts.
     method : 'petkova' (exact, mass-conserving; default) or 'sph' (fast).
     mhd    : also deposit B and write the 6 div-free face components.
     box    : periodic period (3,); default = the particles' box.
@@ -205,20 +206,28 @@ def write_grid_ic(source, path, npx, method="petkova", mhd=False, box=None,
                                    add_to_result=False)
 
     boxlen = float(box[0])
-    with open(path, "wb") as fh:
-        fh.write(struct.pack("<6i", MAGIC, VERSION, nx, ny, nz, 5))
-        fh.write(struct.pack("<i", 1 if mhd else 0))
-        fh.write(struct.pack("<6d", boxlen, float(gamma), float(time),
-                             float(box[0]), float(box[1]), float(box[2])))
-        for arr in (rho, vx, vy, vz, P):
-            fh.write(np.ascontiguousarray(arr, dtype="<f8").tobytes(order="C"))
-        if mhd:
-            for k in ("Bx_l", "Bx_r", "By_l", "By_r", "Bz_l", "Bz_r"):
-                fh.write(np.ascontiguousarray(faces[k], dtype="<f8").tobytes(order="C"))
+    g = {"mhd": bool(mhd), "boxlen": boxlen, "gamma": float(gamma),
+         "time": float(time), "box": tuple(float(b) for b in box),
+         "rho": rho, "vx": vx, "vy": vy, "vz": vz, "P": P}
+    if mhd:
+        g.update({k: faces[k] for k in FACES})
+    save_grid_ic(path, g)
     print(f"  GridIC: {nx}x{ny}x{nz} {method} deposit, boxlen={boxlen:g}, "
           f"total mass={rho.sum() * grid.cell_volume:.6g}, "
           f"{'MHD (face B, divB~%.1e)' % float(np.max(np.abs(faces['divB']))) if mhd else 'hydro'}")
     return path
+
+
+def save_grid_ic(path, g):
+    """Write a GridIC dict (read_grid_ic's layout) to `path`."""
+    nx, ny, nz = np.shape(g["rho"])
+    with open(path, "wb") as fh:
+        fh.write(struct.pack("<6i", MAGIC, VERSION, nx, ny, nz, len(FIELDS)))
+        fh.write(struct.pack("<i", 1 if g["mhd"] else 0))
+        fh.write(struct.pack("<6d", g["boxlen"], g["gamma"], g["time"],
+                             *(float(b) for b in g["box"])))
+        for k in FIELDS + (FACES if g["mhd"] else ()):
+            fh.write(np.ascontiguousarray(g[k], dtype="<f8").tobytes(order="C"))
 
 
 def read_grid_ic(path):
@@ -232,22 +241,84 @@ def read_grid_ic(path):
         n = nx * ny * nz
         out = {"nx": nx, "ny": ny, "nz": nz, "mhd": bool(mhd), "boxlen": boxlen,
                "gamma": gamma, "time": time, "box": (bx, by, bz)}
-        for name in ("rho", "vx", "vy", "vz", "P"):
+        for name in FIELDS + (FACES if mhd else ()):
             out[name] = np.frombuffer(fh.read(8 * n), dtype="<f8").reshape(nx, ny, nz)
-        if mhd:
-            for k in ("Bx_l", "Bx_r", "By_l", "By_r", "Bz_l", "Bz_r"):
-                out[k] = np.frombuffer(fh.read(8 * n), dtype="<f8").reshape(nx, ny, nz)
     return out
 
 
+def isolated_cube(path):
+    """(side, mean particle mass) for running an isolated (bPeriodic=0) tipsy
+    IC on a grid: a cube centred on the origin, twice the particles' extent."""
+    import readtipsy as tip
+    tg = tip.readtipsy(path)[0]
+    return 4.0 * float(np.abs(tg[:, 1:4]).max()), float(tg[:, 0].mean())
+
+
+def fill_vacuum(g, contrast=1e-3):
+    """Fill the cells an isolated IC leaves (nearly) empty with gas at rest at
+    `contrast` times the box's mean density and the IC's mean specific internal
+    energy, since grid codes need rho > 0. Returns the background density."""
+    gm1 = g["gamma"] - 1.0
+    rho_bg = contrast * float(g["rho"].mean())
+    u_bg = float(g["P"].sum()) / (gm1 * float(g["rho"].sum()))
+    low = g["rho"] < rho_bg
+    g["rho"] = np.where(low, rho_bg, g["rho"])
+    g["P"] = np.where(low, gm1 * rho_bg * u_bg, g["P"])
+    for k in ("vx", "vy", "vz"):
+        g[k] = np.where(low, 0.0, g[k])
+    return rho_bg
+
+
+def cell_potential(x, y, z, dx, m, nmax=128):
+    """Isolated Newtonian potential (G=1) at each cell of a uniform or AMR cell
+    list, for grid codes whose outputs carry no potential. The mass is spread
+    over a uniform grid (the finest cell, coarsened to at most nmax per side),
+    convolved with -1/r by zero-padded FFT (a uniform cube's self-potential,
+    -1.8823/h, at r=0) and averaged back over each cell's footprint."""
+    pos = np.stack([x, y, z], axis=1)
+    lo = (pos - 0.5 * dx[:, None]).min(axis=0)
+    side = float(((pos + 0.5 * dx[:, None]).max(axis=0) - lo).max())
+    n = int(min(nmax, round(side / dx.min())))
+    h = side / n
+    k = np.maximum(1, np.rint(dx / h).astype(int))     # grid cells per cell edge
+    corner = np.rint((pos - 0.5 * dx[:, None] - lo) / h).astype(int)
+    corner = np.where(k[:, None] > 1, corner, np.floor((pos - lo) / h).astype(int))
+    corner = np.clip(corner, 0, n - k[:, None])
+    cells = []                                          # per edge size: (cell ids, flat grid ids)
+    for kk in np.unique(k):
+        sel = np.nonzero(k == kk)[0]
+        o = np.arange(kk)
+        ii = (corner[sel, 0, None, None, None] + o[:, None, None]) * n * n \
+            + (corner[sel, 1, None, None, None] + o[None, :, None]) * n \
+            + (corner[sel, 2, None, None, None] + o[None, None, :])
+        cells.append((sel, kk, ii.reshape(len(sel), -1)))
+    mass = np.zeros(n ** 3)
+    for sel, kk, ii in cells:
+        np.add.at(mass, ii.ravel(), np.repeat(m[sel] / kk ** 3, kk ** 3))
+    i = np.minimum(np.arange(2 * n), 2 * n - np.arange(2 * n)).astype(float)
+    r = h * np.sqrt(i[:, None, None] ** 2 + i[None, :, None] ** 2 + i[None, None, :] ** 2)
+    with np.errstate(divide="ignore"):
+        green = -1.0 / r
+    green[0, 0, 0] = -1.8823 / h
+    pad = np.zeros((2 * n,) * 3)
+    pad[:n, :n, :n] = mass.reshape(n, n, n)
+    phi_grid = np.fft.irfftn(np.fft.rfftn(pad) * np.fft.rfftn(green),
+                             s=pad.shape)[:n, :n, :n].ravel()
+    phi = np.empty(len(m))
+    for sel, kk, ii in cells:
+        phi[sel] = phi_grid[ii].mean(axis=1)
+    return phi
+
+
 def cells_to_tipsy(output, out_idx, x, y, z, dx, rho, vx, vy, vz, u,
-                   bx=None, by=None, bz=None, time=0.0):
+                   bx=None, by=None, bz=None, phi=None, time=0.0):
     """Write one tipsy gas snapshot from a flat list of grid cells.
 
     Reverse helper shared by grid codes whose output we read into a cell list
     (e.g. Athena++ .athdf; the RAMSES fallback path). Each cell -> one tipsy gas
     particle: mass = rho * dx**3, pos = centre, v, rho, T = u (caller pre-divides
-    by dTuFac if needed), h = 0.5*dx; B (cell-centred) -> BFieldx/y/z aux.
+    by dTuFac if needed), h = 0.5*dx, phi (the potential column) when given;
+    B (cell-centred) -> BFieldx/y/z aux.
     """
     import os
     import readtipsy as tip
@@ -261,6 +332,8 @@ def cells_to_tipsy(output, out_idx, x, y, z, dx, rho, vx, vy, vz, u,
     tg[:, 7] = rho
     tg[:, 8] = u
     tg[:, 9] = 0.5 * dx
+    if phi is not None:
+        tg[:, 11] = phi
     os.makedirs(output, exist_ok=True)
     outname = os.path.join(output, f"{output}.{out_idx:05d}")
     tip.writetipsy(tg, [], [], outname, np.array([n, 3, n, 0, 0, 0]),

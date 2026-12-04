@@ -14,12 +14,14 @@
 #
 # The suite feeds ICs via our problem generator patches/from_gridic.cpp
 # (reads the canonical GridIC binary — the SAME ic_gridic.bin RAMSES uses),
-# copied into src/pgen/ at build time. Two artifacts (both are RENAMED away
+# copied into src/pgen/ at build time. Its artifacts (all RENAMED away
 # from bin/athena because `make clean` — run before each configure — deletes
 # exactly that path and would eat a sibling build's binary):
 #   - athena_hydro : --prob=from_gridic          (hydro)
 #   - athena_mhd   : --prob=from_gridic -b       (MHD, constrained transport)
-Two more binaries build 1-D shock-tube reference solutions. Both take the
+#   - athena_grav, athena_mhd_grav : the same with --grav mg (multigrid
+#       self-gravity; isolated tests use multipole boundaries)
+# Two more binaries build 1-D shock-tube reference solutions. Both take the
 # left/right states straight from the athinput (dl/pl/ul/.../bzl -- the same
 # 1/sqrt(4pi) B normalisation IC_setup_shocktube uses), so neither needs an IC
 # file or a GridIC conversion:
@@ -37,10 +39,8 @@ Two more binaries build 1-D shock-tube reference solutions. Both take the
 # All are driven by setupfiles/shocktube_reference.py.
 # Idempotent (skips an existing binary).
 #
-# UNSUPPORTED TESTS: SPH/gravity-centric tests (accdisk, coldkeplerian, planet,
-#   planetcollision, evrard, polytrope self-gravity) and cosmology (zeldovich,
-#   cosmowave); non-cubic (slab) boxes need a non-cubic GridIC strategy first
-#   (same limitation as RAMSES — kh, 2D orzag slabs).
+# UNSUPPORTED TESTS: SPH-centric tests (accdisk, coldkeplerian, planet,
+#   planetcollision) and cosmology (zeldovich, cosmowave).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 SRC="${ATHENA_SRC:-$here/athena}"
@@ -88,6 +88,8 @@ build_one () {  # <exec> <pgen> [extra configure args...]
 
 build_one athena_hydro     from_gridic
 build_one athena_mhd       from_gridic -b
+build_one athena_grav      from_gridic --grav mg
+build_one athena_mhd_grav  from_gridic -b --grav mg
 build_one athena_shocktube       shock_tube      -b
 build_one athena_shocktube_suite shocktube_suite -b
 build_one athena_shocktube_iso   shocktube_suite -b --eos isothermal
@@ -96,6 +98,7 @@ echo ""
 echo "Athena++ build complete:"
 echo "  $SRC/bin/athena_hydro (hydro, from_gridic pgen, MPI)"
 echo "  $SRC/bin/athena_mhd   (MHD/CT, from_gridic pgen, MPI)"
+echo "  $SRC/bin/athena_grav, athena_mhd_grav (the same + multigrid self-gravity)"
 echo "  $SRC/bin/athena_shocktube       (MHD/CT, clean Riemann problem)"
 echo "  $SRC/bin/athena_shocktube_suite (MHD/CT, suite IC: periodic + velocity taper)"
 echo "  $SRC/bin/athena_shocktube_iso   (as above, isothermal EOS)"

@@ -26,7 +26,11 @@ prepare)
 	# RAMSES (grid AMR code): no file-based hydro IC — deposit the SPH IC onto
 	# a fine uniform GridIC (sph_interp petkova) + generate run.nml; the PATCHED
 	# condinit (codes/ramses/patches/suite, condinit_kind='gridic') reads it.
-	# CUBIC boxes only (the converter fails loudly on slabs), no self-gravity.
+	# RAMSES runs a cube of side dxPeriod; a slab or tube runs as whole periods
+	# of its short axes, or as their average when the IC is uniform along
+	# them, and collect crops back to the box. An isolated IC runs in a cube
+	# of twice its extent with reflecting walls; bDoGravity turns on the
+	# Poisson solver (both set by the converter).
 	# MHD supported: a genuinely nonzero BField aux routes to ramses3d_mhd
 	# (suite_mhd gridic condinit) and the converter writes the hlld MHD
 	# namelist + face-B GridIC.
@@ -38,14 +42,6 @@ prepare)
 	Nres="$RD_nres"
 	lmax=$(awk -v n="$Nres" 'BEGIN { l=int(log(n)/log(2)+0.5); print ((2^l==n)?l:-1) }')
 	if [ "$lmax" == "-1" ]; then echo "Error: RAMSES needs Nres = a power of 2 (got $Nres)."; exit 1; fi
-	# MHD binary from the TEST's declared RUNPHYSICS. The converter independently
-	# auto-detects the same nonzero B (_has_nonzero_b) to write the MHD namelist +
-	# face-B GridIC, so binary and namelist always agree; hydro tests (sedov) stay
-	# on ramses3d.
-	if [ "$(physics_has mhd "$RUNPHYSICS")" = 1 ]; then
-	    coderun=ramses3d_mhd
-	    echo "MHD test -> $coderun (hlld, gridic face-B)"
-	fi
 	# RAMSESICMODE selects the grid mode; BOTH keep the base level at the SPH
 	# per-axis resolution (2**levelmin = Nres) so coarse regions have the SAME
 	# element count as the SPH run:
@@ -72,6 +68,13 @@ prepare)
 	convertcmd="python ${analysisdir}/ICconvert_tipsytoramses.py datafiles/$ICfile.00000 $runname/output $ramseslevels --np $RAMSESNP"
 	echo "$convertcmd"; eval "$convertcmd"
 	if [ $? -ne 0 ]; then echo "Error: RAMSES IC conversion failed."; exit 1; fi
+	# The binary matches the namelist the converter wrote: MHD when it found a
+	# nonzero B (the GridIC header's mhd flag), also for a hydro test whose IC
+	# carries a weak field (gresho's beta=1e7).
+	if [ "$(od -An -t d4 -j 24 -N 4 "$runname/output/ic_gridic.bin" | tr -d ' ')" = 1 ]; then
+	    coderun=ramses3d_mhd
+	    echo "MHD GridIC -> $coderun (hlld, gridic face-B)"
+	fi
 	# RAMSES writes output_NNNNN into its cwd -> run from $runname/output/. The
 	# '[gridic] loaded' line in the log is the sanity check that the PATCHED
 	# condinit (not the stock region IC) initialised the run.

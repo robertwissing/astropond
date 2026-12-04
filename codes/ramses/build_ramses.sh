@@ -26,10 +26,8 @@
 # UNSUPPORTED TESTS (grid AMR code, no sinks/central potential or SPH-style setups
 #   wired): accdisk, coldkeplerian, planet, planetcollision; cosmology tests
 #   (zeldovich, cosmowave) need RAMSES cosmo + grafic ICs, out of scope here.
-#   Non-cubic (slab) boxes — kh, orzag — need a non-cubic GridIC strategy first.
-#   Gravity tests (mhdcollapse, evrard, polytrope) need poisson=.true. wiring.
-#   MHD: only cubic-box MHD tests (orzag -a 1); the 2D orzag slabs stay
-#   unsupported (incommensurate z).
+#   Non-cubic boxes run inside a cube of side dxPeriod, isolated ICs in a
+#   walled box with self-gravity (see setupfiles/ICconvert_tipsytoramses.py).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 SRC="${RAMSES_SRC:-$here/ramses}"
@@ -90,6 +88,4 @@ echo "  $SRC/bin/ramses${NDIM}d_mhd    (MHD, gridic condinit patch suite_mhd)"
 [ -x "$SRC/bin/ramses${NDIM}d_mpi" ] && \
 echo "  $SRC/bin/ramses${NDIM}d_mpi / ramses${NDIM}d_mhd_mpi  (MPI twins; select via RAMSESNP>1)"
 echo "  $SRC/utils/f90/amr2cell        (reverse converter helper)"
-echo "UNSUPPORTED: accdisk coldkeplerian planet planetcollision zeldovich cosmowave;"
-echo "  non-cubic boxes (kh, 2D orzag slabs); gravity tests (mhdcollapse, evrard,"
-echo "  polytrope) until poisson wiring. MHD supported for cubic boxes (orzag -a 1)."
+echo "UNSUPPORTED: accdisk coldkeplerian planet planetcollision zeldovich cosmowave."

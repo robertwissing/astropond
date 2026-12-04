@@ -40,7 +40,7 @@ RAMSESICMODE="amr"
 #Code is selected by the 4th positional argument:
 #  0=Gasoline 1=ChaNGa 2=SPH-EXA 3=AREPO  (wired: build + IC conversion)
 #  5=GIZMO 6=Phantom 8=PKDGRAV3 9=OpenGadget3  (wired: build + IC conversion)
-#  4=RAMSES 7=Athena++  (wired: build + IC conversion; cubic boxes only)
+#  4=RAMSES 7=Athena++  (wired: build + IC conversion)
 #The executable directory and binary name per code are set in the code-selection block after arg parsing.
 #Each code is obtained/built by codes/<code>/get_<code>.sh + build_<code>.sh.
 
@@ -76,10 +76,10 @@ SUPPORT[0]="hydro mhd grav starform starform=divvoff turbdriving shearingbox coo
 SUPPORT[1]="hydro mhd grav turbdriving fdm"   # ChaNGa      (--enable-mhd; turbdriving: --enable-turbdriving, turbulence_driving branch only; fdm: --enable-fdm, private MHD-TP profile only)
 SUPPORT[2]="hydro grav"               # SPH-EXA     (converter sets gravConstant=1/open box on bDoGravity; --prop std Barnes-Hut)
 SUPPORT[3]="hydro mhd grav"           # AREPO       (Arepo_grav: Config_grav.sh SELFGRAVITY+GRAVITY_NOT_PERIODIC, arepo-grid bggrid IC)
-SUPPORT[4]="hydro mhd"                # RAMSES      (grav needs poisson=.true.)
+SUPPORT[4]="hydro mhd grav"           # RAMSES      (poisson=.true.; isolated: walled box, monopole boundary potential)
 SUPPORT[5]="hydro mhd grav"           # GIZMO       (GIZMO_grav wired; no combined binary yet -- its adapter says so)
 SUPPORT[6]="hydro mhd grav"           # Phantom     (phantom_grav: SETUP=evrard, adiabatic isolated self-gravity)
-SUPPORT[7]="hydro mhd"                # Athena++    (grav needs self-gravity)
+SUPPORT[7]="hydro mhd grav"           # Athena++    (athena_grav: multigrid self-gravity, multipole boundaries)
 SUPPORT[8]="hydro grav"               # PKDGRAV3    (N-body+SPH: gravity native; no public SPMHD -> no mhd)
 SUPPORT[9]="hydro mhd grav"           # OpenGadget3 (OpenGadget3_grav: Config_grav.sh, isolated adaptive-softening self-gravity)
 

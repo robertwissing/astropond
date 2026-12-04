@@ -28,20 +28,25 @@ prepare)
 	# tipsy -> ic_gridic.bin (petkova; 6 solenoidal face-B components when B
 	# is genuinely nonzero) + athinput -> the from_gridic problem generator.
 	# NON-CUBIC (slab) boxes supported: the converter scales the per-axis
-	# cell counts by the box aspect (kh + the 2D orzag slabs run here even
-	# though RAMSES's 2^levelmin cube can't). MPI by default (ATHENANP ranks,
-	# default one per physical core; built against the local parallel HDF5 — see
-	# codes/athena++/build_athena.sh), capped at the meshblock count the
-	# converter prints (ranks > meshblocks aborts Athena++; meshblock sizes
+	# cell counts by the box aspect. An isolated IC runs in a cube of twice
+	# its extent with reflecting walls, 2*Nres cells per side. MPI by default
+	# (ATHENANP ranks, default one per physical core; built against the local
+	# parallel HDF5 — see codes/athena++/build_athena.sh), capped at the
+	# meshblock count the converter prints (ranks > meshblocks aborts Athena++; meshblock sizes
 	# are divisors of each axis' cell count, so no power-of-2 Nres needed).
 	paramfile="datafiles/$ICfile.param"
 	iOutInterval=$(get_param iOutInterval)
 	if [[ -z "$iOutInterval" ]]; then echo "Error: missing iOutInterval in $paramfile"; exit 1; fi
 	# npx = Nres = the SPH per-axis X resolution; other axes follow the aspect
 	Nres="$RD_nres"
-	# MHD binary from the TEST's declared RUNPHYSICS; the converter independently
-	# auto-detects the same nonzero B for the CT face-B GridIC (they always agree).
-	if [ "$(physics_has mhd "$RUNPHYSICS")" = 1 ]; then
+	# Binary from the TEST's declared RUNPHYSICS: mhd -> CT, grav -> multigrid
+	# self-gravity. The converter independently auto-detects nonzero B (face-B
+	# GridIC) and bDoGravity (<gravity> block); a hydro build ignores a GridIC's B.
+	if [ "$(physics_has grav "$RUNPHYSICS")" = 1 ]; then
+	    coderun=athena_grav
+	    [ "$(physics_has mhd "$RUNPHYSICS")" = 1 ] && coderun=athena_mhd_grav
+	    echo "self-gravity test -> $coderun (multigrid, multipole boundaries)"
+	elif [ "$(physics_has mhd "$RUNPHYSICS")" = 1 ]; then
 	    coderun=athena_mhd
 	    echo "MHD test -> $coderun (CT, gridic face-B)"
 	fi

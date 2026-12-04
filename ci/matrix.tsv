@@ -12,9 +12,9 @@
 id	test	nsmooth	nres	distrib	regtol	tier	flags	skip	extra
 sedov	sedov	64	32	2	1e-1	core	-	-	-
 noh	noh	64	32	2	1e-1	full	-	-	-
-gresho	gresho	64	32	2	1e-1	core	-	RAMSES	-
-kh	kh	64	32	2	1e-1	core	-	RAMSES	-
-shocktube-a1	shocktube	64	32	2	1e-1	core	-a 1	RAMSES	-
+gresho	gresho	64	32	2	1e-1	core	-	-	-
+kh	kh	64	32	2	1e-1	core	-	-	-
+shocktube-a1	shocktube	64	32	2	1e-1	core	-a 1	-	-
 orzag-a1	orzag	64	32	2	1e-1	core	-a 1	-	-
-alfven	alfven	64	32	2	1e-1	core	-	RAMSES	-
+alfven	alfven	64	32	2	1e-1	core	-	-	-
 evrard	evrard	64	32	2	1e-1	core	-	-	-

@@ -71,7 +71,7 @@ class setup_gresho(object):
     kmag = 1.0
     def __init__(self):
         pass
-    def create(self,nx,distri=0,vm=0.0,entry='datafiles/alfvenwave128_preglass.00000',mach=np.sqrt(3/25),beta=10e6):
+    def create(self,nx,distri=0,vm=0.0,entry='datafiles/alfvenwave128_preglass.00000',mach=np.sqrt(3/25),beta=np.inf):
         self.przero = 1/(self.gamma*mach**2)
         self.deltastep=self.deltastep*(mach/np.sqrt(3/25))
         gam1 = self.gamma-1
@@ -121,6 +121,7 @@ class setup_gresho(object):
                     self.mass[i+1]=m2
         self.h=smth.getsmooth(self,200)
         print('npart = ',self.npart,' particle mass = ',self.mass[0],' total mass = ',totmass)
+        # optional azimuthal field with plasma beta `beta` at rcyl 0.2; inf = no field
         self.kmag = np.sqrt(self.getpress(0.2)/( (1+beta)*0.5*self.getBform(0.2)**2 ))
         
         for i in range(self.npart):

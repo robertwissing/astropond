@@ -13,6 +13,9 @@
 HAVE_HDF5
 INPUT_IN_DOUBLEPRECISION  # the suite's GADGET HDF5 IC is float64 (Flag_DoublePrecision=1)
 OUTPUT_IN_DOUBLEPRECISION # write float64 snapshots (full precision for energy diagnostics)
+OUTPUTPOTENTIAL           # potential in every snapshot (E_pot of the per-snapshot energy budget)
+EVALPOTENTIAL             # ... taken from the force walk: the separate potential pass does not
+                          # compile with ADAPTIVE_GRAVSOFT_FORGAS_HSML at the pinned commit
 EXPERT_LEVEL=1           # allow the suite's non-default parameter values
 MULTIPLEDOMAINS=4
 

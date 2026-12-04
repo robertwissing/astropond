@@ -7,7 +7,7 @@ MagneticField when built with MAGNETIC) -- the SAME layout as AREPO's output, so
 the per-snapshot field mapping is reused verbatim from `ICconvert_arepototipsy`.
 Only the snapshot file glob (snapshot_*.hdf5, in <run>/output/) and the absence of
 an AREPO-style energy.txt differ, so the .log is header-only and the analyses use
-per-snapshot sums.
+per-snapshot sums (E_pot from the Potential that Config_grav.sh has GIZMO write).
 
     ICconvert_gizmototipsy.py <input> <output> <idx_interval> [paramfile]
 

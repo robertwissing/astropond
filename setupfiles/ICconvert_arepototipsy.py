@@ -17,7 +17,8 @@ gasoline tipsy snapshot `<output>.<NNNNN>` plus the usual aux files.
 Field mapping (AREPO -> tgdata column):
   Masses->0, Coordinates->1:4 (re-centred to the gasoline [-L/2,L/2] box),
   Velocities->4:7, Density->7, InternalEnergy->8 as temperature (T = u/dTuFac),
-  reconstructed smoothing length->9 (getsmooth2, also a `smoothlength` aux).
+  reconstructed smoothing length->9 (getsmooth2, also a `smoothlength` aux),
+  Potential (when written)->11.
   MagneticField (MHD) -> BFieldx/y/z aux (+ DivB if present).
 """
 import os
@@ -151,6 +152,8 @@ def convert_snapshot(path, output, out_idx, tu_fac, periods=None, b_scale=1.0):
         hsm = (smth.getsmooth2(mass, rho, 64)
                if np.any(rho > 0) else np.zeros(n))
         tgdata[:, 9] = hsm
+        if "Potential" in g:                            # phi (G included), for E_pot
+            tgdata[:, 11] = g["Potential"][:]
 
     outname = os.path.join(output, f"{output}.{out_idx:05d}")
     data_header = np.array([n, 3, n, 0, 0, 0])

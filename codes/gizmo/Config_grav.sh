@@ -15,4 +15,5 @@ ADAPTIVE_GRAVSOFT_FORGAS       # gas gravitational softening tracks the SPH kern
 MULTIPLEDOMAINS=16             # domain decomposition for load balancing
 INPUT_IN_DOUBLEPRECISION       # the shared AREPO/GADGET IC writer emits double precision
 OUTPUT_IN_DOUBLEPRECISION      # snapshots in double precision (clean round-trip via the AREPO reader)
-OUTPUT_ADDITIONAL_RUNINFO      # write energy.txt/info.txt/timings.txt (energy needed for the evrard analysis)
+OUTPUT_ADDITIONAL_RUNINFO      # write energy.txt/info.txt/timings.txt
+OUTPUT_POTENTIAL               # potential in every snapshot (E_pot of the per-snapshot energy budget)

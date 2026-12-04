@@ -7,7 +7,8 @@ SmoothingLength, and MagneticField + DivergenceOfMagneticField when built with
 MAGNETIC) -- the SAME layout as AREPO/GIZMO output, so the per-snapshot field
 mapping is reused verbatim from `ICconvert_arepototipsy`. Only the snapshot file
 glob (`snap_*.hdf5` in the OutputDir, here `<run>/output/`) differs from GIZMO's
-`snapshot_*.hdf5`. The .log is header-only (per-snapshot sums; no AREPO energy.txt).
+`snapshot_*.hdf5`. The .log is header-only (per-snapshot sums, E_pot from the
+Potential that Config_grav.sh has OpenGadget3 write; no AREPO energy.txt).
 
     ICconvert_opengadget3totipsy.py <input> <output> <idx_interval> [paramfile]
 

@@ -41,7 +41,10 @@ unset SYSTYPE
 
 build_one () {  # <config-in-here> <exec>
     local cfg_src="$here/$1" exec="$2" cfg_dst="$SRC/$1"
-    if [ -x "$SRC/$exec" ]; then echo "OpenGadget3 already built: $SRC/$exec"; return 0; fi
+    # a binary is kept while the tree's copy of its config is the shipped one
+    if [ -x "$SRC/$exec" ] && cmp -s "$cfg_src" "$cfg_dst"; then
+        echo "OpenGadget3 already built: $SRC/$exec"; return 0
+    fi
     [ -f "$cfg_src" ] || { echo "SKIP $exec: $cfg_src missing"; return 0; }
     cp "$cfg_src" "$cfg_dst"
     echo "Building OpenGadget3 from $1 -> $exec"

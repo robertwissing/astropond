@@ -28,17 +28,17 @@ SRC="${GIZMO_SRC:-$here/gizmo}"
 JOBS="${JOBS:-$(nproc)}"
 
 [ -d "$SRC" ] || { echo "FATAL: $SRC missing — run get_gizmo.sh first"; exit 1; }
-for cfg in Config_hydro.sh Config_mhd.sh Config_grav.sh; do
-    [ -f "$SRC/$cfg" ] || cp "$here/$cfg" "$SRC/$cfg"
-done
 if [ -n "${GIZMO_SYSTYPE:-}" ]; then
     echo "SYSTYPE=\"$GIZMO_SYSTYPE\"" > "$SRC/Makefile.systype"
 fi
 
 build_one () {  # <config> <exec>
     local cfg="$1" exec="$2"
-    if [ -x "$SRC/$exec" ]; then echo "GIZMO already built: $SRC/$exec"; return 0; fi
-    [ -f "$SRC/$cfg" ] || { echo "SKIP $exec: $SRC/$cfg missing (copy Template-Config.sh and edit)"; return 0; }
+    # a binary is kept while the tree's copy of its config is the shipped one
+    if [ -x "$SRC/$exec" ] && cmp -s "$here/$cfg" "$SRC/$cfg"; then
+        echo "GIZMO already built: $SRC/$exec"; return 0
+    fi
+    cp "$here/$cfg" "$SRC/$cfg"
     echo "Building GIZMO from $cfg -> $exec"
     # Build directly to $exec via the Makefile's CONFIG=/EXEC= overrides, so each
     # variant's `clean` (rm $(OBJS) $(EXEC)) only removes its OWN binary -- the

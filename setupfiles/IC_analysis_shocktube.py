@@ -1187,7 +1187,7 @@ def main():
         sel0 = select_at_time(args.inputs[0], args.time)
         tref = sel0[1] if sel0 else args.time
         save_reference(table, reference_path_for(args.inputs[0]), raw_params,
-                       "shocktube", time=tref)
+                       "shocktube", time=tref, run=args.inputs[0])
         return
 
     builtin = ("exact Riemann" if params["hydro_exact"]

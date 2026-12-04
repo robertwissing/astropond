@@ -593,7 +593,7 @@ def main():
         sel0 = select_at_time(args.inputs[0], args.time)
         tref = sel0[1] if sel0 else args.time
         save_reference(table, reference_path_for(args.inputs[0]), params,
-                       "alfven", time=tref)
+                       "alfven", time=tref, run=args.inputs[0])
         return
 
     # Auto-discover (or use --reference) the baseline once; it is overlaid on

@@ -345,9 +345,10 @@ def build_parser(param_spec, description=""):
                    help="save figure(s) to this filename prefix instead of showing")
     p.add_argument("--save-reference", action="store_true",
                    help="bless the FIRST input as the reference baseline into "
-                        "'<parent>/references/<runname>/' (metric reference.json, "
-                        "render grids at the default/--render-times, and a copy "
-                        "of the run .log)")
+                        "'<parent>/references/<runname>/', or "
+                        "'$ASTROPOND_REFERENCES/<test>/<runname>/' when that is set "
+                        "(metric reference.json, render grids at the "
+                        "default/--render-times, and a copy of the run .log)")
     p.add_argument("--save-reference-all", action="store_true",
                    help="like --save-reference but bless render grids at EVERY "
                         "snapshot time (not just the default render times); the "
@@ -355,7 +356,8 @@ def build_parser(param_spec, description=""):
                         "regardless of particle count")
     p.add_argument("--reference", nargs="?", const=REFERENCE_AUTO, default=None,
                    help="compare against a reference (opt-in: with no value, "
-                        "auto-discover the run's 'references/<runname>/' folder; "
+                        "auto-discover the run's reference folder, as "
+                        "--save-reference writes it; "
                         "give a folder or .json to use a specific reference set). "
                         "If omitted entirely, NO reference comparison is done.")
     p.add_argument("--residual", action="store_true",
@@ -1167,7 +1169,7 @@ def run_cli(test, param_spec, analyze, analytic, metrics, description="",
     # numeric gate and the visual render-reference overlay.
     if args.save_reference or args.save_reference_all:
         ref_path = reference_path_for(args.inputs[0])
-        save_reference(results[0][1], ref_path, params, test)
+        save_reference(results[0][1], ref_path, params, test, run=args.inputs[0])
         copy_run_log(args.inputs[0], reference_dir_for(args.inputs[0]))
         bless_render_specs(args.inputs[0], _resolved_specs(), args, test)
         return
@@ -1410,7 +1412,8 @@ def standalone_cli(test, param_spec, plot, reference_table=None, *,
                   f"'{args.inputs[0]}'", file=sys.stderr)
             sys.exit(1)
         rp = ref_params(params, args) if ref_params else params
-        save_reference(table, reference_path_for(args.inputs[0]), rp, test)
+        save_reference(table, reference_path_for(args.inputs[0]), rp, test,
+                       run=args.inputs[0])
         # Render tests additionally bless their render-grid baselines + the .log.
         if save_extra is not None:
             copy_run_log(args.inputs[0], reference_dir_for(args.inputs[0]))

@@ -488,7 +488,7 @@ def main():
                   "(missing BField aux?)", file=sys.stderr)
             sys.exit(1)
         save_reference(table, reference_path_for(args.inputs[0]), params,
-                       "orzag")
+                       "orzag", run=args.inputs[0])
         copy_run_log(args.inputs[0], reference_dir_for(args.inputs[0]))
         # Bless the render grids too (part of the baseline), regardless of
         # whether --render was passed.

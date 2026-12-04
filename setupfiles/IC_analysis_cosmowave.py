@@ -3316,7 +3316,7 @@ def main():
                   file=sys.stderr)
             sys.exit(1)
         save_reference(table, reference_path_for(args.inputs[0]), params,
-                       "cosmowave")
+                       "cosmowave", run=args.inputs[0])
         return
 
     results = []

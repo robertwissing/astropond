@@ -590,7 +590,8 @@ def analyze_null(args, params, p, labels, parser):
 
     if args.save_reference:
         save_reference(null_reference_table(results[0][1]),
-                       reference_path_for(args.inputs[0]), params, "disstest")
+                       reference_path_for(args.inputs[0]), params, "disstest",
+                       run=args.inputs[0])
         return
 
     plot_null(results, p, save=args.save)

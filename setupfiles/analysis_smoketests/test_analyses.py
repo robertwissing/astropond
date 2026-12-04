@@ -41,6 +41,8 @@ import subprocess
 #  telegram_notify.make_notifier then returns a no-op stub.
 # --------------------------------------------------------------------------- #
 os.environ.pop("TELEGRAM_BOT_TOKEN", None)
+# the suite blesses into <parent>/references/, never a caller's reference root
+os.environ.pop("ASTROPOND_REFERENCES", None)
 import sys
 import tempfile
 import unittest

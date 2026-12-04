@@ -22,6 +22,9 @@ export ATHENA_DIR="${ATHENA_DIR:-$codes_dir/athena++/athena/bin/}"
 export PKDGRAV3_DIR="${PKDGRAV3_DIR:-$codes_dir/pkdgrav3/pkdgrav3/build/}"
 export OPENGADGET3_DIR="${OPENGADGET3_DIR:-$codes_dir/opengadget3/opengadget3/}"
 
+# one reference root for saving (-r) and lookup; absolute, as runs cd away
+case "${ASTROPOND_REFERENCES:-/}" in /*) ;; *) export ASTROPOND_REFERENCES="$PWD/$ASTROPOND_REFERENCES" ;; esac
+
 #Directory for the setupfiles
 current_dir=$(pwd -P)
 analysisdir=$current_dir/setupfiles/
@@ -353,8 +356,11 @@ usage() {
     echo "Options:"
     echo "  -a, -b, -c, ...    These options depend on the simulation. To see the specific options, enter the nameofsimulation without arguments."
     echo "  -r                 Do-reference: after the run, save the analysis result"
-    echo "                     as the regression baseline '<runname>_reference.json'"
-    echo "                     (requires setupfiles/IC_analysis_<simulation>.py)."
+    echo "                     as the regression baseline in test_cases/<simulation>/"
+    echo "                     references/<runname>/, or with ASTROPOND_REFERENCES=<dir>"
+    echo "                     set in <dir>/<simulation>/<runname>/ (the folder the"
+    echo "                     analysis' --reference looks in too; requires"
+    echo "                     setupfiles/IC_analysis_<simulation>.py)."
     echo ""
     echo "Arguments:"
     echo "  nameofsimulation   Name of the simulation to be run (e.g., shocktube)."

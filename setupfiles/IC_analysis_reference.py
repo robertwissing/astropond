@@ -9,15 +9,19 @@ IC_analysis_framework re-exports every public name here, so callers keep doing
 `from IC_analysis_framework import save_reference, find_reference, ...`.
 
 Layout of a run's reference set (all artifacts together, per configuration):
-  <parent>/references/<runname>/
+  <parent>/references/<runname>/, or with ASTROPOND_REFERENCES=<root> set
+  <root>/<test>/<runname>/ (<test> = the run folder's parent, test_cases/<test>)
       reference.json              -- the blessed metric series (this module)
       render_<slug>_<plane>.npz   -- render-grid baselines (IC_analysis_render)
       <runname>.log               -- a copy of the run log (copy_run_log)
+ASTROPOND_REFERENCES serves saving and lookup alike, so a code can keep its
+references in its own repository.
 """
 
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 import numpy as np
@@ -44,10 +48,15 @@ def reference_dir_for(input_arg):
     already encodes test/resolution/params/code (that's how runtest.sh names it),
     so the per-run subfolder is unique per configuration. Trailing slashes are
     stripped so a directory and 'directory/' map to the same reference.
+    With ASTROPOND_REFERENCES=<root> set the folder is '<root>/<test>/<runname>/'.
     """
     base = os.path.normpath(input_arg)
     parent = os.path.dirname(base)
     name = os.path.basename(base)
+    root = os.environ.get("ASTROPOND_REFERENCES")
+    if root:
+        test = os.path.basename(os.path.dirname(os.path.abspath(base)))
+        return os.path.join(os.path.abspath(root), test, name)
     return os.path.join(parent, "references", name)
 
 
@@ -89,15 +98,62 @@ def copy_run_log(input_arg, dest_dir):
 
 
 # --------------------------------------------------------------------------- #
+#  Provenance: the commits a reference was blessed from
+# --------------------------------------------------------------------------- #
+
+def _git_commit(path):
+    """(top folder, '<sha>' or '<sha>-dirty') of the git checkout holding
+    `path`; (None, None) outside one or without git."""
+    def git(*cmd):
+        return subprocess.run(["git", "-C", path, *cmd], capture_output=True,
+                              text=True, check=True).stdout.strip()
+    try:
+        top, sha = git("rev-parse", "--show-toplevel"), git("rev-parse", "HEAD")
+        dirty = git("status", "--porcelain", "--untracked-files=no")
+    except (OSError, subprocess.CalledProcessError):
+        return None, None
+    return top, sha + ("-dirty" if dirty else "")
+
+
+def provenance(run):
+    """The astropond commit, the code and the code's commit a run came from,
+    as far as they are known ('-dirty': uncommitted changes). The code's source
+    is the build's manifest.json source path, else the folder the binary was
+    built into (run-description.txt). A record only; no gate reads it."""
+    top, sha = _git_commit(os.path.dirname(os.path.abspath(__file__)))
+    out = {"astropond": sha}
+    desc = {}
+    try:
+        with open(os.path.join(run, "run-description.txt")) as fh:
+            desc = dict(ln.rstrip("\n").split("=", 1) for ln in fh if "=" in ln)
+    except OSError:
+        pass
+    if desc.get("code_slug"):
+        out["code"] = desc["code_slug"]
+    src = desc.get("build_dir", "")
+    try:
+        with open(os.path.join(src, "manifest.json")) as fh:
+            src = json.load(fh).get("source", {}).get("path") or src
+    except (OSError, ValueError):
+        pass
+    if src and os.path.isdir(src):
+        ctop, csha = _git_commit(src)
+        if ctop and ctop != top:
+            out["code_commit"] = csha
+    return out
+
+
+# --------------------------------------------------------------------------- #
 #  Metric reference: save / load / discover
 # --------------------------------------------------------------------------- #
 
-def save_reference(table, path, params, test, time=None):
+def save_reference(table, path, params, test, time=None, run=None):
     """Write a computed series table to `path` as JSON.
 
     `time` (when given) records the snapshot/comparison time the reference was
     blessed at, so a later compare can warn if it is run at a different time (a
     profile-vs-time test blessed at t=0.1 is meaningless against a run at t=0.2).
+    `run` (the run folder) adds its provenance().
     """
     payload = {
         "test": test,
@@ -106,6 +162,8 @@ def save_reference(table, path, params, test, time=None):
     }
     if time is not None:
         payload["time"] = float(time)
+    if run is not None:
+        payload["provenance"] = provenance(run)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as fh:
         json.dump(payload, fh, indent=2)
@@ -152,7 +210,8 @@ def find_reference(input_arg, explicit=None, time=None):
         was_explicit = True
     table, payload = load_reference(path)
     if table is not None:
-        print(f"reference found: {path}")
+        prov = ", ".join(f"{k} {v}" for k, v in payload.get("provenance", {}).items() if v)
+        print(f"reference found: {path}" + (f"  ({prov})" if prov else ""))
         tref = payload.get("time") if payload else None
         if (time is not None and tref is not None
                 and not np.isclose(time, tref, rtol=1e-3, atol=1e-6)):

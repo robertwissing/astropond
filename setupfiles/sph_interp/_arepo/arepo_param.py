@@ -265,11 +265,26 @@ def write_bggrid_param(out_path, boxsize, gridsize, maxmem,
         f.write(_format(P))
 
 
+def max_mem_size(ranks, cap=8000):
+    """MaxMemSize (MB per rank): `cap`, lowered so `ranks` ranks fit in 90% of
+    this node's memory (AREPO stops when MaxMemSize x ranks > MemTotal)."""
+    try:
+        with open("/proc/meminfo") as fh:
+            kb = next(int(ln.split()[1]) for ln in fh if ln.startswith("MemTotal:"))
+    except (OSError, StopIteration, ValueError):
+        return cap
+    return min(cap, int(0.9 * kb / 1024 / max(1, ranks)))
+
+
 def write_run_param(gas_param_path, out_path, init_cond_file, output_dir,
-                    boxsize=None, grav=None, extra=None, gamma_warn=True):
+                    boxsize=None, grav=None, extra=None, gamma_warn=True,
+                    ranks=None):
     """Write a fresh AREPO `param.txt` at `out_path` from the gasoline `.param`
     at `gas_param_path`.  Returns the parsed gasoline dict (handy for the caller
-    to reuse, e.g. for the LONG_Y/LONG_Z build decision)."""
+    to reuse, e.g. for the LONG_Y/LONG_Z build decision).  `ranks` (the run's
+    MPI ranks on this node) sizes MaxMemSize with max_mem_size()."""
+    if ranks:
+        extra = {"MaxMemSize": max_mem_size(ranks), **(extra or {})}
     gas = read_gasoline_param(gas_param_path)
     if gamma_warn:
         g = _f(gas, "dConstGamma")

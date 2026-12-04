@@ -118,7 +118,7 @@ prepare)
 	    # exactly); default keeps a generator at every particle cell (finer mesh).
 	    [ "${AREPOICOCCUPIED:-1}" == "0" ] && arepres="$arepres --no-include-occupied"
 	fi
-	convertcmd="python ${analysisdir}/ICconvert_tipsytoarepo.py datafiles/$ICfile.00000 $arepoIC $AREPOICMODE $arepres --param-out $arepoparam --output-dir $runname/ $arepo_boxopt"
+	convertcmd="python ${analysisdir}/ICconvert_tipsytoarepo.py datafiles/$ICfile.00000 $arepoIC $AREPOICMODE $arepres --param-out $arepoparam --output-dir $runname/ --ranks ${RD_ncores:-1} $arepo_boxopt"
 	echo "$convertcmd"
 	eval "$convertcmd"
 	if [ $? -ne 0 ]; then echo "Error: AREPO IC conversion failed."; exit 1; fi

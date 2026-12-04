@@ -123,6 +123,9 @@ def parse(argv=None):
                     help="override BoxSize in the param.txt (default: dxPeriod). "
                          "For non-cubic boxes pass the X period; y/z come from "
                          "compile-time LONG_Y/LONG_Z.")
+    pa.add_argument("--ranks", type=int, default=None,
+                    help="MPI ranks the run uses on this node: MaxMemSize in the "
+                         "param.txt is lowered to fit them into its memory")
     pa.add_argument("--gridsize", type=int, default=16,
                     help="arepo-grid only: base (coarse void-floor) grid cells per "
                          "axis == AREPO GridSize. The oct-tree refines DOWN to ~1 "
@@ -155,7 +158,7 @@ def write_param(args):
         output_dir = (os.path.dirname(os.path.abspath(args.param_out)) or ".") \
             + os.sep
     write_run_param(gas_param, args.param_out, init_cond, output_dir,
-                    boxsize=args.boxsize)
+                    boxsize=args.boxsize, ranks=args.ranks)
     print("Wrote AREPO param.txt -> %s (run params from %s)"
           % (args.param_out, gas_param))
 

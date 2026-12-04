@@ -70,7 +70,7 @@ import numpy as np
 from IC_analysis_framework import (
     Param, build_parser, params_from_args,
     reference_path_for, save_reference, find_reference, residuals, regression_gate,
-    parse_resolution,
+    parse_resolution, record_metric,
 )
 from IC_analysis_general import (
     loaddata, find_files, try_aux, read_bfield,
@@ -3084,6 +3084,7 @@ def compare_to_theory(d, p, label="run"):
         rms = float(np.sqrt(np.mean(np.abs(err)**2)) / denom_rms)
         mx = float(np.max(np.abs(err)) / denom_max)
         worst = max(worst, rms)
+        record_metric(f"theory_rms_{name}", rms)
         message = (f"cosmowave[theory] {label} {name:<3s}: "
                    f"normalized max={mx:.4g} rms={rms:.4g}")
         if p['case'] in (1, 3):

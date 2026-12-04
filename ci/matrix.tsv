@@ -20,3 +20,4 @@ shocktube-a1	shocktube	64	32	2	1e-1	core	-a 1	-	-	-
 orzag-a1	orzag	64	32	2	1e-1	core	-a 1	-	-	--render-times 0.5 --render-planes z0
 alfven	alfven	64	32	2	1e-1	core	-	-	-	-
 evrard	evrard	64	32	2	1e-1	core	-	-	-	--render-times 0.8
+cosmowave-a3	cosmowave	64	32	2	1e-1	core	-a 3	-	-	-

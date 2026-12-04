@@ -49,7 +49,7 @@ RAMSESICMODE="amr"
 
 # --- RUNPHYSICS capability matrix ----------------------------------------------
 # RUNPHYSICS is a SET of capability tokens, not one enumerated label. A BARE
-# token (hydro|mhd|grav|starform|turbdriving|shearingbox) is a boolean capability; a key=value
+# token (hydro|mhd|grav|starform|turbdriving|shearingbox|comoving) is a boolean capability; a key=value
 # token (eos=barotropic, cooling=metal, starform=divvoff) picks one value on a
 # named axis. Each setup_<test>() declares the set its test needs and the gate
 # below refuses, before any IC is built, whatever the chosen code is not WIRED
@@ -74,9 +74,9 @@ RAMSESICMODE="amr"
 # validated PKDGRAV3 SPH-MHD, a second code with star formation or OU driving,
 # ...). `runtest.sh support` prints this table.
 declare -a SUPPORT
-SUPPORT[0]="hydro mhd grav starform starform=divvoff turbdriving shearingbox cooling=none|metal eos=adiabatic|barotropic|isor"
+SUPPORT[0]="hydro mhd grav comoving starform starform=divvoff turbdriving shearingbox cooling=none|metal eos=adiabatic|barotropic|isor"
                                       # Gasoline    (gasolinemhd; verified)
-SUPPORT[1]="hydro mhd grav turbdriving fdm"   # ChaNGa      (--enable-mhd; turbdriving: --enable-turbdriving, turbulence_driving branch only; fdm: --enable-fdm, private MHD-TP profile only)
+SUPPORT[1]="hydro mhd grav comoving turbdriving fdm"   # ChaNGa      (--enable-mhd; turbdriving: --enable-turbdriving, turbulence_driving branch only; fdm: --enable-fdm, private MHD-TP profile only)
 SUPPORT[2]="hydro grav"               # SPH-EXA     (converter sets gravConstant=1/open box on bDoGravity; --prop std Barnes-Hut)
 SUPPORT[3]="hydro mhd grav"           # AREPO       (Arepo_grav: Config_grav.sh SELFGRAVITY+GRAVITY_NOT_PERIODIC, arepo-grid bggrid IC)
 SUPPORT[4]="hydro mhd grav"           # RAMSES      (poisson=.true.; isolated: walled box, monopole boundary potential)
@@ -126,6 +126,17 @@ source "$codes_dir/physics_set.sh"
 
 # Axes a row may leave unmentioned without being gated; see the matrix header.
 PHYSICS_UNGATED_AXES="eos cooling"
+# Capabilities that are runtime parameters only (comoving = bComove): gated like
+# any token, but left out of the set a build adapter is asked for.
+PHYSICS_RUNTIME_ONLY="comoving"
+physics_build_set() {  # $1 = set -> the set without its runtime-only tokens
+    local t r out=""
+    for t in $1; do
+        for r in $PHYSICS_RUNTIME_ONLY; do [ "$t" = "$r" ] && continue 2; done
+        out="${out:+$out }$t"
+    done
+    printf '%s\n' "$out"
+}
 token_supported() {  # $1 = requested token, remaining args = the code's row
     local want="$1" key value entry alt axis
     key="${want%%=*}"
@@ -1277,7 +1288,7 @@ setup_cosmowave() {
     clean_damping=${args[5]:-0.0}
     # MHD when factor_A (omega_A) != 0; self-gravity when factor_G (omega_G) != 0.
     # Case 4 is always magnetic, so IC_setup_cosmowave rejects factor_A = 0 there.
-    RUNPHYSICS="$(combine_physics "$(nonzero "$factor_A")" "$(nonzero "$factor_G")")"
+    RUNPHYSICS="$(combine_physics "$(nonzero "$factor_A")" "$(nonzero "$factor_G")") comoving"
     echo "Using settings for cosmowave (/Figx shows which case correlates with figure in Berlok 2022) :"
     echo "test case -a : $case  (0:standing Alfven/Fig1 1:traveling Alfven/Fig7 2:standing compr. gamma=4/3 EdS/Fig2 3:traveling compr. gamma=4/3 EdS/Fig9 4:div-clean EdS/this work 5:standing compr. gamma=5/3 LambdaCDM/Fig5 6:isothermal EdS/Fig3 7:gamma=5/3 EdS/Fig4)"
     echo "factor_A (omega_A = factor_A*pi; 0=MHD off 1=default ) -b : $factor_A"
@@ -1330,6 +1341,7 @@ setup_disstest() {
     # IC_setup_disstest writes a uniform Bx for cases 0/1/3 and the helical
     # mode for case 2, all scaled by bfac.
     RUNPHYSICS="$(combine_physics "$(nonzero "$bfac")" 0)"
+    [ "$(nonzero "$cosmo")" = 1 ] && RUNPHYSICS="$RUNPHYSICS comoving"
     echo "Using settings for disstest:"
     echo "test case -a : $case  (0:null 1:uwave/conduction 2:bhelix/resistivity 3:ladder/flow-driven)"
     echo "arm -b : $cosmo  (1 = expanding bComove=1, 0 = static bComove=0)"
@@ -1417,7 +1429,7 @@ setup_mhdbalsaravortex() {
 
 # Function for Zeldovich pancake (cosmological) setup with generic parameters
 setup_zeldovich() {
-    RUNPHYSICS="grav"
+    RUNPHYSICS="grav comoving"
     # Set default values if not specified
     Lboxinkpc=${args[0]:-1000.0}
     zi=${args[1]:-100}
@@ -1815,6 +1827,7 @@ setup_fdmwave() {
     # setup sets gravity (case 0 off) and the cosmology (case 2) in the .param.
     RUNPHYSICS="grav fdm"
     fdm_case=${args[0]:-0}
+    case "$fdm_case" in 2|7) RUNPHYSICS="$RUNPHYSICS comoving" ;; esac
     mode=${args[1]:-1}
     ampl=${args[2]:-3e-2}
     if [ "$fdm_case" = 4 ] || [ "$fdm_case" = 6 ]; then ampl=${args[2]:-1}; fi
@@ -2158,7 +2171,7 @@ echo "Requirements: $testsim -> RUNPHYSICS=\"$RUNPHYSICS\" ($codename)"
 # asked too, since it may support less than the code's SUPPORT row.
 if [ "${RUNTEST_GATE_ONLY:-0}" = 1 ]; then
     if [ -n "${CODE_BUILD_ADAPTER[$4]:-}" ] &&
-       ! bash "${CODE_BUILD_ADAPTER[$4]}" supports --physics "$RUNPHYSICS" >/dev/null; then
+       ! bash "${CODE_BUILD_ADAPTER[$4]}" supports --physics "$(physics_build_set "$RUNPHYSICS")" >/dev/null; then
         echo "Gate: the ${CODE_LABEL[$4]} build config does not support RUNPHYSICS=\"$RUNPHYSICS\"."
         exit 1
     fi
@@ -2222,7 +2235,7 @@ if [ -n "${CODE_BUILD_ADAPTER[$4]:-}" ]; then
             exit 1
         fi
     else
-        managed_resolve=(bash "$managed_builder" resolve --physics "$RUNPHYSICS")
+        managed_resolve=(bash "$managed_builder" resolve --physics "$(physics_build_set "$RUNPHYSICS")")
         [ -z "${CODE_BUILD_DIR[$4]}" ] || managed_resolve+=(--source "${CODE_BUILD_DIR[$4]}")
         if ! managed_binary="$("${managed_resolve[@]}")"; then
             echo "Error: $managed_label could not satisfy RUNPHYSICS=\"$RUNPHYSICS\"."
@@ -2271,7 +2284,7 @@ PY
         [ -n "$manifest_sha" ] && [ "$manifest_sha" = "$managed_binary_sha" ] || {
             echo "Error: $managed_label binary checksum does not match $managed_build_manifest"; exit 1;
         }
-        managed_supports=(bash "$managed_builder" supports --physics "$RUNPHYSICS")
+        managed_supports=(bash "$managed_builder" supports --physics "$(physics_build_set "$RUNPHYSICS")")
         if ! expected_profile="$("${managed_supports[@]}")"; then
             echo "Error: $managed_label adapter does not support the pinned run requirements."; exit 1
         fi

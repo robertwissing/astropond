@@ -32,3 +32,7 @@ evrard	L1_logrho	-	0.1	-
 evrard	L1_v_r	-	0.21	-
 evrard	L1_logA	-	0.19	-
 evrard	dE_tot	-	0.05	-
+cosmowave-a3	theory_rms_u	-	0.14	-
+cosmowave-a3	theory_rms_B	-	0.16	-
+cosmowave-a3	theory_rms_rho	-	0.21	-
+cosmowave-a3	theory_rms_p	-	0.2	-

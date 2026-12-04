@@ -167,7 +167,9 @@ def build_param_values(gas, init_cond_file, output_dir,
         (None, None),
         ("TypeOfTimestepCriterion", 0),
         ("TypeOfOpeningCriterion", 1),
-        ("GasSoftFactor", 0.01),
+        # gas gravitational softening = GasSoftFactor x cell radius (Config_grav's
+        # ADAPTIVE_HYDRO_SOFTENING); 2.5 as in AREPO's self-gravity examples
+        ("GasSoftFactor", 2.5),
         (None, None),
     ]
     for t in range(6):

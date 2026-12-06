@@ -84,7 +84,7 @@ SUPPORT[5]="hydro mhd grav comoving"  # GIZMO       (GIZMO_grav wired; no combin
 SUPPORT[6]="hydro mhd grav"           # Phantom     (phantom_grav: SETUP=evrard, adiabatic isolated self-gravity)
 SUPPORT[7]="hydro mhd grav"           # Athena++    (athena_grav: multigrid self-gravity, multipole boundaries)
 SUPPORT[8]="hydro grav"               # PKDGRAV3    (N-body+SPH: gravity native; no public SPMHD -> no mhd; 3.5.1 SPH+bComove asserts at start)
-SUPPORT[9]="hydro mhd grav comoving"  # OpenGadget3 (OpenGadget3_grav: Config_grav.sh, isolated adaptive-softening self-gravity; comoving hydro only, without self-gravity)
+SUPPORT[9]="hydro mhd grav comoving"  # OpenGadget3 (OpenGadget3_grav: Config_grav.sh, isolated adaptive-softening self-gravity; comoving without self-gravity)
 
 # Everything runtest.sh knows about a code, in ONE table. Per code:
 #   NAME/LABEL  what to call it in messages and in `runtest.sh support`

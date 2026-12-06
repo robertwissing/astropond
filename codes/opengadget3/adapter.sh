@@ -39,9 +39,9 @@ prepare)
 	adapter_require_tokens OpenGadget3 "$RUNPHYSICS" hydro mhd grav comoving eos=adiabatic
 	adapter_refuse_comoving_grav OpenGadget3 "$RUNPHYSICS"
 	# Its comoving Lorentz force carries a^(3*GAMMA-2), where B = a^2 B_phys needs
-	# a^(3*GAMMA-4): a force a^2 too weak, so comoving MHD is refused.
-	[ "$(physics_has mhd "$RUNPHYSICS")$(physics_has comoving "$RUNPHYSICS")" = 11 ] && adapter_die \
-	    "Error: OpenGadget3 comoving MHD is not supported (RUNPHYSICS=\"$RUNPHYSICS\")."
+	# a^(3*GAMMA-4): a force a^2 too weak. Run as the code has it.
+	[ "$(physics_has mhd "$RUNPHYSICS")$(physics_has comoving "$RUNPHYSICS")" = 11 ] && printf '%s\n' \
+	    "Note: OpenGadget3's comoving Lorentz force is a^2 too weak (code scheme)." >&2
 	case "$(physics_build_variant "$RUNPHYSICS")" in
 	    hydro) og_base="OpenGadget3";      og_cfg="Config_hydro.sh" ;;
 	    mhd)   og_base="OpenGadget3_mhd";  og_cfg="Config_mhd.sh" ;;

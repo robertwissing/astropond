@@ -16,8 +16,7 @@
 # AREPO_EXEC, or AREPO_BUILD_DIR to select those variants manually.
 #
 # UNSUPPORTED: accdisk, coldkeplerian, planet, planetcollision (need sinks or a
-# central potential), zeldovich (comoving with periodic self-gravity), cosmowave
-# at gamma != 5/3 (comoving AREPO drops the (3*gamma-5) term).
+# central potential), zeldovich (comoving with periodic self-gravity).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 src="${AREPO_SRC:-$here/AREPO}"

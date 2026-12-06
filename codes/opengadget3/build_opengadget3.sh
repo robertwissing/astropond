@@ -18,7 +18,7 @@
 #
 # UNSUPPORTED TESTS: accdisk, coldkeplerian, planet, planetcollision (sinks /
 #   central potential not configured); zeldovich (comoving with periodic
-#   self-gravity; OpenGadget3_grav is isolated), comoving MHD (cosmowave with B).
+#   self-gravity; OpenGadget3_grav is isolated).
 #   MHD tests (orzag, alfven, currentsheet, mhd*, abcflow, ponomarenko) need
 #   OpenGadget3_mhd. Confirm the list with R. Wissing.
 set -euo pipefail
@@ -63,6 +63,6 @@ cat <<'EOF'
 OpenGadget3 build step finished.
 UNSUPPORTED suite tests (gate in runtest.sh / confirm with R. Wissing):
   - sinks/central-potential: accdisk, coldkeplerian, planet, planetcollision
-  - comoving: zeldovich (periodic self-gravity), cosmowave with B (comoving MHD)
+  - comoving: zeldovich (periodic self-gravity)
   - MHD tests require the OpenGadget3_mhd binary.
 EOF

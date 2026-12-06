@@ -80,9 +80,9 @@ LONG_Z=$LONGZ"
 	# The adiabatic index is compiled in as well (GAMMA, default 5/3).
 	adapter_gamma   # gamma gamma_tag
 	# Comoving AREPO conserves m*a^2*u + m*w^2/2, which drops the (3*gamma-5)
-	# expansion term: exact for 5/3 only.
-	[ -n "$gamma" ] && [ "$(physics_has comoving "$RUNPHYSICS")" = 1 ] && adapter_die \
-	    "Error: comoving AREPO needs gamma = 5/3 (dConstGamma = $gamma)."
+	# expansion term: exact for 5/3 only. Run as the code has it.
+	[ -n "$gamma" ] && [ "$(physics_has comoving "$RUNPHYSICS")" = 1 ] && printf '%s\n' \
+	    "Note: comoving AREPO is exact for gamma = 5/3 only (dConstGamma = $gamma)." >&2
 	if [ -n "$gamma_tag" ]; then
 	    variant="${variant}_${gamma_tag}"
 	    variant_lines="${variant_lines:+$variant_lines

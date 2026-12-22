@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Artifact-free formula checks for the external power-law test."""
+"""Formula checks for the external power-law test, and the analysis CLI on a
+synthetic run of the uniform-field winding (field mode 5)."""
 
 import os
 import sys
@@ -12,8 +13,16 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETUP = os.path.dirname(HERE)
 sys.path.insert(0, SETUP)
+sys.path.insert(0, HERE)
 
-from IC_analysis_powerlawring import winding_rate  # noqa: E402
+import test_analyses as ta  # noqa: E402  (also mutes Telegram)
+import synthdata as sd  # noqa: E402
+from IC_analysis_powerlawring import (  # noqa: E402
+    uniform_winding_field,
+    winding_history,
+    winding_rate,
+    winding_summary,
+)
 from IC_setup_powerlawring import (  # noqa: E402
     DOMAIN_ANNULUS,
     DOMAIN_DISK,
@@ -42,6 +51,7 @@ from IC_setup_powerlawring import (  # noqa: E402
     equilibrium_surface_height,
     equilibrium_target_mass,
     equilibrium_vertical_extent,
+    field_amplitude_from_plasma_beta,
     hopkins_scale_height,
     powerlaw_potential_difference,
     radial_density_factor,
@@ -83,6 +93,22 @@ class TestPowerLawRing(unittest.TestCase):
         kepler = winding_rate(radius, -0.5, amplitude)
         np.testing.assert_allclose(kepler,
                                    -1.5 * amplitude * radius ** -2.5)
+
+    def test_uniform_winding_field_is_the_curl_of_the_flux_function(self):
+        """Mode 5: A_z = C R sin(phi - Omega(R) t) is carried by the flow."""
+        amplitude, beta, eps, time = 2.0e-2, -0.3, 0.1, 3.0
+        radius = np.array([0.6, 1.0, 1.7])[:, None]
+        phi = np.linspace(0.0, 2.0 * np.pi, 7)[None, :]
+
+        def flux(r, p):
+            omega = circular_speed(r, beta, eps) / r
+            return amplitude * r * np.sin(p - omega * time)
+        d = 1.0e-5
+        b_r = (flux(radius, phi + d) - flux(radius, phi - d)) / (2 * d) / radius
+        b_phi = -(flux(radius + d, phi) - flux(radius - d, phi)) / (2 * d)
+        found = uniform_winding_field(radius, phi, time, beta, amplitude, eps)
+        np.testing.assert_allclose(found[0], b_r, atol=1.0e-8)
+        np.testing.assert_allclose(found[1], b_phi, atol=1.0e-8)
 
     def test_full_disk_toroidal_core_is_finite(self):
         radius = np.array([0.0, 0.1, 1.0])
@@ -514,6 +540,59 @@ class TestPowerLawRing(unittest.TestCase):
         self.assertEqual(setup.npart,
                          round(equilibrium_target_mass(
                              DOMAIN_ANNULUS, beta, eps) / spacing ** 3))
+
+
+class TestPowerLawRingWinding(ta.AnalysisSmokeBase):
+    """Field mode 5 end to end: rings of particles carrying the ideal field."""
+    test = "powerlawring"
+    params = {"beta": -0.5, "geometry": GEOMETRY_CYLINDRICAL, "field_mode": 5,
+              "plasma_beta": 100.0, "softening": 0.0, "tilt": 0.0,
+              "domain_mode": DOMAIN_ANNULUS, "scale_height": 0.15,
+              "force_form": FORCE_POWERLAW}
+
+    def build_run(self, parent, diverge=False):
+        amplitude = field_amplitude_from_plasma_beta(
+            100.0, 5, 0.0, DOMAIN_ANNULUS, 0.15)
+        radius, phi = (a.ravel() for a in np.meshgrid(
+            np.linspace(0.51, 1.99, 60),
+            2.0 * np.pi * np.arange(64) / 64, indexing="ij"))
+        speed = circular_speed(radius, -0.5)
+        snaps = []
+        for t in (0.0, 1.0, 2.0, 4.0):
+            g = sd.gas_table(radius.size)
+            g[:, 1], g[:, 2] = radius * np.cos(phi), radius * np.sin(phi)
+            g[:, 4], g[:, 5] = -speed * np.sin(phi), speed * np.cos(phi)
+            br, bphi = uniform_winding_field(radius, phi, t, -0.5, amplitude)
+            field = np.c_[br * np.cos(phi) - bphi * np.sin(phi),
+                          br * np.sin(phi) + bphi * np.cos(phi), 0.0 * br]
+            if diverge and t > 1.0:
+                field *= 0.8            # E/E_ideal = 0.64: decayed
+            snaps.append({"time": t, "gas": g,
+                          "aux": {"BField": field,
+                                  "smoothlength": np.full(radius.size, 0.05)}})
+        return sd.make_run(
+            parent, "powerlawring64_N64glassbeta-0.5geom2fm5pb100eps0tilt0dom0"
+            "ri0.5ro2H0.15form0GASOLINE", snaps, start=0)
+
+    def expected_plots(self, save_prefix):
+        return save_prefix + "_winding.png"
+
+    def test_ideal_winding_passes_and_a_decayed_field_fails(self):
+        ideal = winding_history(self.build_run(self._tmp), self.params)
+        np.testing.assert_allclose(ideal["E_ratio"], 1.0, rtol=1.0e-5)
+        np.testing.assert_allclose(ideal["BR_ratio"], 1.0, rtol=1.0e-5)
+        np.testing.assert_allclose(ideal["stress_ratio"][1:], 1.0, rtol=1.0e-5)
+        summary = winding_summary(ideal)
+        self.assertTrue(summary["passed"])
+        self.assertTrue(np.all(np.isnan(summary["departure"])))
+
+        # its own directory: the readers cache snapshots by path
+        decayed = winding_summary(winding_history(self.build_run(
+            os.path.join(self._tmp, "decayed"), diverge=True), self.params))
+        self.assertFalse(decayed["passed"])
+        # E/E_ideal falls linearly from 1 at t=1 to 0.64 at t=2: 0.9 at 1.278
+        np.testing.assert_allclose(decayed["departure_time"], 1.0 + 0.1 / 0.36,
+                                   rtol=1.0e-4)
 
 
 if __name__ == "__main__":

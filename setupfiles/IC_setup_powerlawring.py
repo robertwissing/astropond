@@ -791,10 +791,11 @@ def field_shape_at_reference(field_mode, softening=0.0,
         return float(toroidal_field_strength(
             np.array([FIELD_REFERENCE_RADIUS]), 1.0, softening,
             domain_mode, field_mode=field_mode)[0])
-    if field_mode in (2, 3):
-        # B_R = C/R and B_z = C are both C at the reference radius.
+    if field_mode in (2, 3, 5):
+        # B_R = C/R, B_z = C and the uniform in-plane B_x = C are all C at
+        # the reference radius.
         return 1.0
-    raise ValueError("field_mode must be one of 0, 1, 2, 3, 4; got %r"
+    raise ValueError("field_mode must be one of 0, 1, 2, 3, 4, 5; got %r"
                      % (field_mode,))
 
 
@@ -1252,8 +1253,12 @@ class setup_powerlawring(object):
         invariant under ideal induction for every rotation law, like mode 1,
         but unlike mode 1 it is not force-free: it carries a current and an
         inward hoop stress that the rotation balances, so it tests the
-        momentum coupling as well.  Every configuration is a glass-relaxed,
-        pressure- and Lorentz-balanced radial equilibrium.
+        momentum coupling as well.  Mode 5 is a uniform in-plane ``B_x = C``:
+        current-free, so it leaves the equilibrium untouched, and the
+        differential rotation winds it into a spiral whose radial reversals
+        shorten as ``2 pi / (|Omega'| t)`` -- the winding test with reversals,
+        which resolution and resistivity eventually end.  Every configuration
+        is a glass-relaxed, pressure- and Lorentz-balanced radial equilibrium.
 
         ``plasma_beta`` is the magnetization, quoted as ``2P/B^2`` at ``R=1``
         in the science domain, and the amplitude ``C`` is derived from it.  It
@@ -1276,7 +1281,7 @@ class setup_powerlawring(object):
         geometry = validated_geometry(geometry)
         scale_height = validated_scale_height(scale_height)
         field_mode = self._validated_integer("field_mode", field_mode,
-                                             {0, 1, 2, 3, 4})
+                                             {0, 1, 2, 3, 4, 5})
         domain_mode = self._validated_integer("domain_mode", domain_mode,
                                               {DOMAIN_ANNULUS, DOMAIN_DISK})
         force_form = validated_force_form(force_form)
@@ -1487,6 +1492,8 @@ class setup_powerlawring(object):
                 magnetic[:, 1] = field_amp * ylocal / radius ** 2
             elif field_mode == 3:
                 magnetic[:, 2] = field_amp
+            elif field_mode == 5:
+                magnetic[:, 0] = field_amp
 
             terms = equilibrium_rotation_terms(
                 radius, local_position[:, 2], field_mode, field_amp,

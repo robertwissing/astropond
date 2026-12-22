@@ -1606,8 +1606,8 @@ setup_powerlawring() {
     fi
     case "$field_mode" in
         0) RUNPHYSICS="grav" ;;
-        1|2|3|4) RUNPHYSICS="grav mhd" ;;
-        *) echo "Error: powerlawring field mode must be 0, 1, 2, 3, or 4."; exit 1 ;;
+        1|2|3|4|5) RUNPHYSICS="grav mhd" ;;
+        *) echo "Error: powerlawring field mode must be 0, 1, 2, 3, 4, or 5."; exit 1 ;;
     esac
     case "$domain_mode" in
         0|1) ;;
@@ -1645,7 +1645,7 @@ setup_powerlawring() {
     echo "Using settings for external power-law disk/annulus:"
     echo "circular-speed slope beta (-0.5 Kepler, 0 flat, 1 solid body) -a : $beta"
     echo "geometry (2 cylindrical slab, 3 spherical equilibrium) -b : $geometry"
-    echo "field mode (0 hydro, 1 toroidal C/R force-free, 2 radial winding, 3 vertical invariant, 4 constant toroidal center-regular) -c : $field_mode"
+    echo "field mode (0 hydro, 1 toroidal C/R force-free, 2 radial winding, 3 vertical invariant, 4 constant toroidal center-regular, 5 uniform in-plane B_x, winding with reversals) -c : $field_mode"
     echo "plasma beta 2P/B^2 at R=1 (sets the magnetic amplitude) -d : $plasma_beta"
     echo "potential softening -e : $softening"
     echo "orbital-plane tilt in degrees (requires geometry 3) -f : $tilt"

@@ -10,7 +10,7 @@ Lagrangian coordinate q and growing-mode amplitude b(a) = (1+z_c) a (= (1+z_c)/
 
     x(q)        = q - b sin(k q) / k                 (Eulerian position)
     rho(q)/rho0 = 1 / (1 - b cos(k q))               (mass conservation dq/dx)
-    v(q)        = -H0 (1+z_c) sqrt(a) sin(k q) / k    (IC velocity convention)
+    v(q)        = -H0 (1+z_c) sin(k q) / (k sqrt(a)) (comoving dx/dt, as stored)
 
 with k = 2 pi / L, L = 1 (the comoving box [-0.5, 0.5] in code units). The map is
 single-valued (invertible) while b < 1, i.e. a < a_c = 1/(1+z_c) = 1/3; at the
@@ -26,9 +26,8 @@ run_cli):
   peak          rho_peak/rho0 vs a is always plotted against the analytic
                 1/(1 - (1+z_c) a) -> infinity at the caustic a_c = 1/3.
 
-The DENSITY comparison is exact; the velocity overlay follows the IC's own
-(comoving, v ~ sqrt(a)) convention and is convention-dependent -- treat it as a
-guide, not a rigorous check.
+Both are exact. The velocity is dx/dt in comoving coordinates, which is what
+the tipsy files of a comoving run store (the peculiar velocity is a dx/dt).
 
 Usage:
     python IC_analysis_zeldovich.py <run-dir> [--time 0.3] [--save out]
@@ -51,7 +50,7 @@ from IC_analysis_general import (
 ZC = 2.0                       # collapse redshift; caustic at a_c = 1/(1+ZC) = 1/3
 L = 1.0                        # comoving box length (code units, [-0.5, 0.5])
 K = 2.0 * np.pi / L            # perturbation wavenumber
-H0 = 2.894405                  # Hubble constant in code units (IC velocity)
+H0 = 2.894405                  # Hubble constant in code units
 RHO0 = 1.0                     # mean comoving density (rhozero)
 A_CAUSTIC = 1.0 / (1.0 + ZC)   # = 1/3
 
@@ -86,7 +85,7 @@ def analytic_profile(a, nq=4000):
     q = np.linspace(-L / 2.0, L / 2.0, nq)
     x = q - b * np.sin(K * q) / K
     rho = 1.0 / (1.0 - b * np.cos(K * q))
-    v = -H0 * (1.0 + ZC) * np.sqrt(a) * np.sin(K * q) / K
+    v = -H0 * (1.0 + ZC) / np.sqrt(a) * np.sin(K * q) / K    # dx/dt, da/dt = H0/sqrt(a)
     return x, rho, v
 
 
@@ -157,7 +156,7 @@ def plot_profiles(inputs, labels, t, save=None, ref_table=None):
     xa, rhoa, va = analytic_profile(t)
     if xa is not None:
         axr.plot(xa, rhoa, "k-", lw=1.8, label="Zeldovich")
-        axv.plot(xa, va, "k-", lw=1.8, label="Zeldovich (IC conv.)")
+        axv.plot(xa, va, "k-", lw=1.8, label="Zeldovich")
     else:
         print(f"zeldovich: requested a={t:.4g} is past the caustic a_c={A_CAUSTIC:.4g};"
               f" analytic overlay omitted.", file=sys.stderr)

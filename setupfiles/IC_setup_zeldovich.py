@@ -101,11 +101,11 @@ class setup_zeldovich(object):
          beta=10**-6
          L=1.0
          zc=2.0
-         #0.09523809523 
-         #0.09523809523 * 4.58257569496 
-         #A2 is 0.43643578047
+         # x = q - A sin(kq)/k with A = (1+zc) a. Tipsy stores dx/dt = u/a for a
+         # comoving run (as in setup_cosmowave), so vx = -(1+zc) da/dt sin(kq)/k
+         # = -H0 A2 sin(kq)/k with A2 = (1+zc)/sqrt(a), since da/dt = H0/sqrt(a).
          self.A=(1.+zc)/(1.+zi)
-         self.A2=self.A*np.sqrt((1.+zi))
+         self.A2=(1.+zc)*np.sqrt(1.+zi)
          A3peak=0.65/(1.0+zi)
          gam1=self.gamma-1
          Ti=1000.0*self.A*self.A

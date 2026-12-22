@@ -21,7 +21,9 @@ Run:  python -m unittest tests.test_analyses        (from the testsuite root)
   or: python tests/test_analyses.py
 """
 
+import contextlib
 import glob
+import io
 import os
 import subprocess
 
@@ -576,6 +578,33 @@ class TestZeldovich(AnalysisSmokeBase):
 
     def expected_plots(self, save_prefix):
         return save_prefix + "_profile.png"
+
+
+class TestZeldovichVelocity(unittest.TestCase):
+    """The velocity must be dx/dt of the exact positions: with the peculiar
+    velocity in its place the IC excites only 0.6 of the growing mode."""
+
+    def test_analytic_velocity_is_dxdt(self):
+        import IC_analysis_zeldovich as ana
+        from IC_setup_cosmowave import eds_time
+        for a in (0.01, 0.1, 0.3):
+            lo, hi = a * (1 - 1e-4), a * (1 + 1e-4)
+            dxdt = ((ana.analytic_profile(hi)[0] - ana.analytic_profile(lo)[0])
+                    / (eds_time(hi, ana.H0) - eds_time(lo, ana.H0)))
+            v = ana.analytic_profile(a)[2]
+            np.testing.assert_allclose(v, dxdt, atol=1e-6 * np.abs(v).max())
+
+    def test_ic_velocity_is_the_analytic_one(self):
+        import IC_analysis_zeldovich as ana
+        from IC_setup_zeldovich import setup_zeldovich
+        for zi in (20, 100):
+            ic = setup_zeldovich()
+            ic.preglass = 0
+            with contextlib.redirect_stdout(io.StringIO()):
+                ic.create(16, zi=zi)
+            x, _rho, v = ana.analytic_profile(1.0 / (1.0 + zi), nq=20001)
+            np.testing.assert_allclose(ic.vx, np.interp(ic.x, x, v),
+                                       atol=1e-5 * np.abs(v).max())
 
 
 class TestShocktube(AnalysisSmokeBase):

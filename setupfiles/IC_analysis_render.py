@@ -923,7 +923,8 @@ def render_panels(entries, spec, times=None, n=4, res=512, save=None,
     B share the field color scale, the difference gets its own diverging scale.
     With TWO entries B is the second run, differenced directly (saved
     `<save>_residual.png`); with ONE entry B is the blessed baseline at
-    `render_reference` (saved `<save>_render_ref.png`). More than two entries is
+    `render_reference` (saved `<save>_render_ref.png`), and the run is rendered
+    on the baseline's grid for it. More than two entries is
     an error. Without `residual`, a passed `render_reference` is ignored (with a
     hint).
 
@@ -993,6 +994,20 @@ def render_panels(entries, spec, times=None, n=4, res=512, save=None,
             if ref is not None:
                 print(f"render reference: {render_reference} "
                       f"({len(ref['grids'])} panels)")
+                # Difference on the reference's own grid: re-render the run at
+                # its resolution with the same interpolation, so an identical
+                # run differences to zero whatever --render-res is.
+                rres = np.shape(ref["grids"][0][0])[-1]
+                if any(p[0] == "image" and np.shape(p[1])[-1] != rres
+                       for p in rows[0]["panels"]):
+                    print(f"render reference: re-rendering the run on the "
+                          f"reference's {rres}^2 grid")
+                    r = _render_one_input(dict(entries)[rows[0]["label"]],
+                                          rows[0]["label"], spec, times, n, rres,
+                                          mode, extent, project, slice_frac,
+                                          time_of, nsmooth=nsmooth)
+                    if r is not None:
+                        rows = [r]
             else:
                 print(f"render --residual: no blessed render grids for "
                       f"'{spec.label}'; rendering the simulation only.",
@@ -1177,7 +1192,10 @@ def render_panels(entries, spec, times=None, n=4, res=512, save=None,
             d = None
             if j is not None and sp_panel[0] == "image":
                 rim, rext, _rt = ref["grids"][j]
-                sim, rr = np.asarray(sp_panel[1], float), np.asarray(rim, float)
+                # the run rounded to the stored dtype: identical runs give 0
+                rr = np.asarray(rim)
+                sim = np.asarray(sp_panel[1]).astype(rr.dtype).astype(float)
+                rr = rr.astype(float)
                 if sim.shape == rr.shape and np.allclose(sp_panel[2], rext,
                                                          rtol=1e-3, atol=1e-9):
                     d = sim - rr
@@ -1622,6 +1640,16 @@ def render_movie(input_arg, label, spec, save=None, res=512, backend="grid",
                       f"--save-reference-all to cover every dump).",
                       file=sys.stderr)
                 ref = None
+    if ref_match is not None:
+        rres = np.shape(ref["grids"][0][0])[-1]
+        if np.shape(panels[0][1])[-1] != rres:
+            print(f"movie: re-rendering on the reference's {rres}^2 grid")
+            r = _render_one_input(input_arg, label, spec, times, len(times), rres,
+                                  mode, extent, project, slice_frac, time_of,
+                                  nsmooth=nsmooth)
+            if r is None:
+                return
+            panels, box = r["panels"], r["box"]
 
     pool = []
     for p in panels:
@@ -1654,8 +1682,9 @@ def render_movie(input_arg, label, spec, save=None, res=512, backend="grid",
     if ref_match is not None:
         diffs, dvals = [], []
         for i in range(nframes):
-            sim = np.asarray(panels[i][1], dtype=float)
-            rr = np.asarray(ref["grids"][ref_match[i]][0], dtype=float)
+            rr = np.asarray(ref["grids"][ref_match[i]][0])
+            sim = np.asarray(panels[i][1]).astype(rr.dtype).astype(float)
+            rr = rr.astype(float)
             d = sim - rr if sim.shape == rr.shape else None
             diffs.append(d)
             if d is not None:

@@ -68,8 +68,12 @@ class setup_square(object):
     def __init__(self):
         pass
 
-    def create(self,nx,distri=0,vm=0,entry='datafiles/alfvenwave128_preglass.00000',rhodiff=4.0,przero=2.5,gamma=5./3.,is3d=0):
+    def create(self,nx,distri=0,vm=0,entry='datafiles/alfvenwave128_preglass.00000',rhodiff=4.0,przero=2.5,gamma=5./3.,is3d=0,beta=0.):
         is3d = int(is3d)
+        # Uniform B_x from the plasma beta (beta<=0 -> hydro), B0 = sqrt(2 P / beta) as in the blob:
+        # the field crosses the dense cube's x faces and lies along its y and z faces.
+        beta = float(beta)
+        Bzero = np.sqrt(2.0*przero/beta) if beta > 0.0 else 0.0
         self.gamma   = gamma
         self.przero  = przero
         self.rhodens = self.rhozero*rhodiff
@@ -80,7 +84,7 @@ class setup_square(object):
         mode = '3D cube (Sandnes 2025)' if is3d else '2D square thin-slab (Saitoh-Makino 2013)'
         print('Setup for hydrostatic-square test [',mode,']...')
         print(' rho_in = ',self.rhodens,', rho_out = ',self.rhozero,
-              ', chi = ',rhodiff,', P = ',self.przero,', gamma = ',self.gamma)
+              ', chi = ',rhodiff,', P = ',self.przero,', gamma = ',self.gamma,', beta = ',beta,', B0 = ',Bzero)
 
         self.dxbound = 1.
         deltax = self.dxbound/nx
@@ -148,7 +152,7 @@ class setup_square(object):
             self.vx.append(0.)
             self.vy.append(0.)
             self.vz.append(0.)
-            self.Bx.append(0.)
+            self.Bx.append(Bzero)
             self.By.append(0.)
             self.Bz.append(0.)
             if distri==2:

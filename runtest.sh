@@ -455,11 +455,13 @@ usage() {
     echo "  planet             Planet (single body) simulation."
     echo "  planetcollision    Planet collision simulation."
     echo "  square             Hydrostatic square (2D) / inner-cube (3D) test."
+    echo "                     (-a chi, -b P, -c gamma, -d 3D, -e plasma beta of a uniform B_x, 0 hydro)"
     echo "  cosmowave          Cosmological MHD wave (Berlok 2022) simulation."
     echo "  turbbox            OU-driven periodic turbulence box."
     echo "                     (-a Mach, -b solenoidal weight zeta 0..1, -c case 0 hydro"
     echo "                      1 MHD uniform Bz 2 MHD zero-net-flux sin Bz, -d crossings,"
-    echo "                      -e forcing realisation: 0 published file, N>=1 generated seed N)"
+    echo "                      -e forcing realisation: 0 published file, N>=1 generated seed N,"
+    echo "                      -h mean-field Alfven Mach number, 0 = Tricco seed field)"
     echo "  starform           Star-formation box: analytic SF rate + SFBFIELD magnetic handoff."
     echo "                     (-a selects the case; the table lives in setupfiles/IC_setup_starform.py)"
     echo "                     (-b dCStar, -c per-step probability, -d donors per"
@@ -756,6 +758,7 @@ setup_turbbox() {
     case_id=${args[2]:-1}
     crossings=${args[3]:-100}
     seeddrv=${args[4]:-0}
+    malf=${args[7]:-0}
     # The forcing realisation is ONE choice: 0 takes the published sequence
     # (which is seed 1's realisation), any positive integer generates its own.
     case "$seeddrv" in
@@ -805,7 +808,8 @@ print(repr(zeta), forcing_tag(sys.argv[1]), mhd, field, physics)' \
     echo "case -c (0 hydro, 1 MHD uniform Bz, 2 MHD zero-net-flux sin Bz) : $case_id -> $physics_tag, seed $field"
     echo "duration in crossing times -d : $crossings"
     echo "forcing realisation -e (0 = published file, N>=1 = generated with OU seed N) : $seeddrv -> $driving, StSeed $seed"
-    EXTRACONDIC="$mach $forcing $mhd $field $crossings $seed $driving "
+    echo "mean-field Alfven Mach number -h (0 = Tricco seed field; M_A sets B0 = Mach c_s sqrt(rho0)/M_A, beta = 2 (M_A/Mach)^2) : $malf"
+    EXTRACONDIC="$mach $forcing $mhd $field $crossings $seed $driving $malf "
     if [ "$mhd" = 1 ]; then
         EXTRACONDRUN="$EXTRACONDRUN "
     fi
@@ -814,7 +818,8 @@ print(repr(zeta), forcing_tag(sys.argv[1]), mhd, field, physics)' \
     fi
     prefile_extra="uniform"
     glassfile_extra="uniform${GLASSNAME}"
-    runname_extra="M$(fmt_compact "${mach}")${forcing_tag}${physics_tag}B${field}tc$(fmt_compact "${crossings}")seed${seed}${driving}"
+    matag=""; [ "$(nonzero "$malf")" = 1 ] && matag="MA$(fmt_compact "${malf}")"
+    runname_extra="M$(fmt_compact "${mach}")${forcing_tag}${physics_tag}B${field}${matag}tc$(fmt_compact "${crossings}")seed${seed}${driving}"
 }
 
 # Periodic star-formation box: the analytic RATE arm and the controlled magnetic
@@ -1262,19 +1267,23 @@ setup_square() {
     przero=${args[1]:-2.5}
     gamma=${args[2]:-$gamma_default}
     is3d=${args[3]:-0}
+    beta=${args[4]:-0}
+    [ "$(nonzero "$beta")" = 1 ] && RUNPHYSICS="mhd"
 
     echo "Using settings for hydrostatic-square test:"
     echo "density contrast chi -a : $rhodiff"
     echo "uniform pressure P -b : $przero"
     echo "gamma -c : $gamma"
     echo "3D inner-cube (Sandnes 2025) -d : $is3d"
+    echo "plasma beta of a uniform B_x, 0 = hydro -e : $beta"
 
-    # Order matches IC_setup_square.create(... rhodiff, przero, gamma, is3d) signature
-    EXTRACONDIC="$rhodiff $przero $gamma $is3d "
+    # Order matches IC_setup_square.create(... rhodiff, przero, gamma, is3d, beta) signature
+    EXTRACONDIC="$rhodiff $przero $gamma $is3d $beta "
     EXTRACONDRUN=""
-    prefile_extra="chi$(fmt "${rhodiff}")P$(fmt "${przero}")d3$(fmt "${is3d}")"
+    btag=""; [ "$(nonzero "$beta")" = 1 ] && btag="b$(fmt "${beta}")"
+    prefile_extra="chi$(fmt "${rhodiff}")P$(fmt "${przero}")d3$(fmt "${is3d}")${btag}"
     glassfile_extra="chi$(fmt "${rhodiff}")d3$(fmt "${is3d}")${GLASSNAME}"
-    runname_extra="chi$(fmt "${rhodiff}")P$(fmt "${przero}")g$(fmt "${gamma}")d3$(fmt "${is3d}")"
+    runname_extra="chi$(fmt "${rhodiff}")P$(fmt "${przero}")g$(fmt "${gamma}")d3$(fmt "${is3d}")${btag}"
 }
 
 # Function for cosmological MHD wave (Berlok 2022) setup with generic parameters

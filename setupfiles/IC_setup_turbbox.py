@@ -204,7 +204,7 @@ class setup_turbbox(object):
                entry="datafiles/turbbox64_preglass.00000",
                mach=10.0, forcing="solenoidal", mhd=1,
                field="uniform", crossings=100.0, seed=1,
-               driving="auto"):
+               driving="auto", alfven_mach=0.0):
         nx = int(nx)
         mach = float(mach)
         mhd = int(float(mhd))
@@ -278,12 +278,17 @@ class setup_turbbox(object):
         # Bz=f(x) has dBz/dz=0, so either seed is exactly divergence free
         # without a vector potential. The sine amplitude sqrt(2)*B0_RMS makes
         # <B^2>=B0_RMS^2 for both, matching uniform's initial energy.
+        # alfven_mach > 0 replaces the seed amplitude by a dynamically strong
+        # field: B0 = M c_s sqrt(rho0) / M_A (mu0 = 1), so beta = 2 (M_A / M)^2.
+        alfven_mach = float(alfven_mach)
+        b0 = (mach * cs * math.sqrt(self.rhozero) / alfven_mach
+              if alfven_mach > 0.0 else B0_RMS)
         if not mhd:
             self.Bz = np.zeros(self.npart)
         elif field == "uniform":
-            self.Bz = np.full(self.npart, B0_RMS)
+            self.Bz = np.full(self.npart, b0)
         else:
-            self.Bz = (math.sqrt(2.0) * B0_RMS
+            self.Bz = (math.sqrt(2.0) * b0
                        * np.sin(2.0 * math.pi * self.x / boxlen))
 
         # Published large-scale forcing and Mach-10 calibration.
@@ -291,7 +296,7 @@ class setup_turbbox(object):
         self.turbbox_forcing = forcing_name
         self.turbbox_mhd = mhd
         self.turbbox_field = field if mhd else "none"
-        self.turbbox_B0 = B0_RMS if mhd else 0.0
+        self.turbbox_B0 = b0 if mhd else 0.0
         self.turbbox_crossings = crossings
         self.turbbox_cs = cs
         self.turbbox_tcross = boxlen / (2.0 * mach * cs)

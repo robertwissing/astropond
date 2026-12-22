@@ -76,7 +76,7 @@ RAMSESICMODE="amr"
 declare -a SUPPORT
 SUPPORT[0]="hydro mhd grav comoving starform starform=divvoff turbdriving shearingbox cooling=none|metal eos=adiabatic|barotropic|isor"
                                       # Gasoline    (gasolinemhd; verified)
-SUPPORT[1]="hydro mhd grav comoving turbdriving fdm"   # ChaNGa      (--enable-mhd; turbdriving: --enable-turbdriving, turbulence_driving branch only; fdm: --enable-fdm, private MHD-TP profile only)
+SUPPORT[1]="hydro mhd grav comoving turbdriving fdm shearingbox"   # ChaNGa      (--enable-mhd; turbdriving: --enable-turbdriving, turbulence_driving branch only; fdm: --enable-fdm, private MHD-TP profile only; shearingbox: --enable-slidingpatch, shearbox branch, private profile)
 SUPPORT[2]="hydro grav"               # SPH-EXA     (converter sets gravConstant=1/open box on bDoGravity; --prop std Barnes-Hut)
 SUPPORT[3]="hydro mhd grav comoving"  # AREPO       (Arepo_grav: Config_grav.sh SELFGRAVITY+GRAVITY_NOT_PERIODIC, arepo-grid bggrid IC; comoving without self-gravity)
 SUPPORT[4]="hydro mhd grav"           # RAMSES      (poisson=.true.; isolated: walled box, monopole boundary potential)
@@ -471,7 +471,9 @@ usage() {
     echo "  mhdbalsaravortex   Balsara MHD vortex simulation."
     echo "  zeldovich          Zeldovich pancake (cosmological) simulation."
     echo "  mri                Magnetorotational instability simulation."
-    echo "  mhdloopshear       Magnetized advection loop with shear simulation."
+    echo "  mhdsheartest       Shearing-box (sliding patch) tests: -a case 0 field loop through the"
+    echo "                     shearing boundary, 1 steady shear flow, 2 box-mean epicycle,"
+    echo "                     3 hydro shearing wave, 4 MHD shearing wave; -b q, -c Omega."
     echo "  currentsheet       MHD current sheet (reconnection robustness) simulation."
     echo "  noh                Noh problem (converging strong shock) simulation."
     echo "  isentropicvortex   Isentropic (Yee) vortex (smooth convergence) simulation."
@@ -1468,19 +1470,45 @@ setup_mri() {
     runname_extra="case$(fmt "${case}")"
 }
 
-# Function for Magnetized advection loop with shear setup with generic parameters
-setup_mhdloopshear() {
-    RUNPHYSICS="mhd shearingbox"
-    rhodiff=${args[0]:-1.0}
+# Function for the shearing-box (sliding patch) test cases
+setup_mhdsheartest() {
     # Set default values if not specified
-    echo "Using settings for Magnetized Advection Loop with shear:"
-    echo "density contrast -a : $rhodiff"
-    # Order matches IC_setup_mhdloopshear.create(... rhodiff) signature
-    EXTRACONDIC="$rhodiff "
+    case=${args[0]:-0}
+    q=${args[1]:-1.5}
+    omega=${args[2]:-1.0}
+    amp=${args[3]:-0}
+    rhodiff=${args[4]:-1.0}
+    B0=${args[5]:-0}
+    # The hydro wave, and the epicycle without a field, need no MHD; the
+    # steady case is MHD also with B0 = 0 (the zero-field control).
+    if [ "$case" = "3" ] || { [ "$case" = "2" ] && [ "$(nonzero "$B0")" = "0" ]; }; then
+        RUNPHYSICS="hydro shearingbox"
+    else
+        RUNPHYSICS="mhd shearingbox"
+    fi
+    echo "Using settings for the shearing-box tests:"
+    echo "test case -a : $case  (0:field loop through the shearing x boundary 1:steady uniform shear flow 2:box-mean epicycle 3:hydro shearing wave 4:MHD shearing wave)"
+    echo "shear rate q = -dln Omega/dln R (1.5 Keplerian) -b : $q"
+    echo "orbital frequency Omega -c : $omega"
+    echo "amplitude (0 = case default: loop |B| 1e-3; epicycle 0.1 c_s; waves 0.01 c_s) -d : $amp"
+    echo "loop/background density contrast (case 0) -e : $rhodiff"
+    echo "uniform field (case 1 B_z, case 2 B_x, case 4 B_y; 0 = none, case 4 default 0.5) -f : $B0"
+    # Order matches IC_setup_mhdsheartest.create(... case, q, omega, amp, rhodiff, B0) signature
+    EXTRACONDIC="$case $q $omega $amp $rhodiff $B0 "
     EXTRACONDRUN=""
-    prefile_extra="rhodiff$(fmt "${rhodiff}")"
-    glassfile_extra="rhodiff$(fmt "${rhodiff}")${GLASSNAME}"
-    runname_extra="rhodiff$(fmt "${rhodiff}")"
+    if [ "$case" = "0" ]; then
+        prefile_extra="rhodiff$(fmt "${rhodiff}")"
+    else
+        prefile_extra="uniform"
+    fi
+    glassfile_extra="${prefile_extra}${GLASSNAME}"
+    runname_extra="case$(fmt "${case}")q$(fmt "${q}")o$(fmt "${omega}")a$(fmt "${amp}")"
+    if [ "$case" = "0" ]; then
+        runname_extra="${runname_extra}rhodiff$(fmt "${rhodiff}")"
+    fi
+    if [ "$(nonzero "$B0")" = "1" ]; then
+        runname_extra="${runname_extra}B$(fmt "${B0}")"
+    fi
 }
 
 # Function for MHD current sheet (Gardiner & Stone 2005) setup with generic parameters
@@ -1973,8 +2001,8 @@ case $testsim in
     mri)
         setup_mri
         ;;
-    mhdloopshear)
-        setup_mhdloopshear
+    mhdsheartest)
+        setup_mhdsheartest
         ;;
     currentsheet)
         setup_currentsheet

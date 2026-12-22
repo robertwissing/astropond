@@ -291,6 +291,14 @@ prepare_flags() {
             [ -n "$flag" ] && add_effective_flag "$flag" "physics:$token"
         done <<<"$profile_flag_text"
     done
+    for token in $(build_set_modules "$physics"); do
+        declare -F changa_module_configure_flags >/dev/null &&
+            profile_flag_text="$(changa_module_configure_flags "$token")" ||
+            changa_die "$config_file has no ChaNGa build for module: $token"
+        while IFS= read -r flag; do
+            [ -n "$flag" ] && add_effective_flag "$flag" "module:$token"
+        done <<<"$profile_flag_text"
+    done
     for flag in "${normalized_user_flags[@]}"; do
         add_effective_flag "$flag" user
     done

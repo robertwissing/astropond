@@ -129,7 +129,7 @@ gasoline_profile_for() {
 #                     a build that differs only in them is still the same
 #                     capability.
 #   shearingbox       the sliding patch: Hill's equations (Coriolis and tidal
-#                     terms, q = 3/2) and shear-periodic x boundaries, set at
+#                     terms, q = dShearQ) and shear-periodic x boundaries, set at
 #                     run time by bPatch, dCentMass, dOrbDist and
 #                     bPatchVerticalGravity in the .param.
 gasoline_module_defines() {

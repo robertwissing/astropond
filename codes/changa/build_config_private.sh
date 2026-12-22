@@ -53,17 +53,37 @@ changa_physics_configure_flags() {  # $1 = one set token
     esac
 }
 
+# Physics modules (bare tokens that are neither physics nor an axis), as
+# Gasoline's: each adds its configure flags.
+#   shearingbox  the sliding patch (Hill's equations, any shear rate dShearQ,
+#                shear-periodic x boundaries), set at run time by bPatch and
+#                the patch parameters in the .param
+changa_module_configure_flags() {  # $1 = one module token
+    case "$1" in
+        shearingbox)
+            printf '%s\n' --enable-slidingpatch
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
 # The additive map IS the capability statement, so the name is only composed
 # once every physics token in the set is one this config knows. That keeps
 # `supports`/`resolve` refusing an unbuildable token, not just the build step.
+# A module joins the name as in Gasoline's profile label.
 changa_profile_for() {
-    local token
+    local token name
     for token in $(build_set_physics "$1"); do
         changa_physics_configure_flags "$token" >/dev/null || return 1
     done
-    # ChaNGa has no module axis, so any leftover token is one nothing understands.
-    [ -z "$(build_set_modules "$1")" ] || return 1
-    build_set_profile_name "$1"
+    name="$(build_set_profile_name "$1")"
+    for token in $(build_set_modules "$1"); do
+        changa_module_configure_flags "$token" >/dev/null || return 1
+        name="$name-${token//[!A-Za-z0-9]/-}"
+    done
+    printf '%s\n' "$name"
 }
 
 changa_print_capabilities() {
@@ -78,6 +98,8 @@ tokens; grav is a runtime parameter and contributes no flag):
   eos=isor               -> --enable-isor (locally isothermal disk: cs = dDiskHr R^-dDiskq)
   fdm                    -> --enable-fdm --enable-fdmdebug (fuzzy-DM quantum pressure on dark particles;
                             fdmdebug adds the test output .aqp)
-The build is named <hydro|mhd>[_<eos>][_fdm].
+Physics modules (bare tokens in the set):
+  shearingbox            -> --enable-slidingpatch (shearbox branch)
+The build is named <hydro|mhd>[_<eos>][_fdm][-<module>].
 EOF
 }

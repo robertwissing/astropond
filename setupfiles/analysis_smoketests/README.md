@@ -84,9 +84,15 @@ path on two synthetic resolutions (n_x = 32, 64; `build_run(runname=...)` gives
 each a distinct leading `<test><nx>`) and asserts a `_convergence.png` is written
 — via the shared `AnalysisSmokeBase.check_convergence` helper.
 
-Every analysis with a CLI is now covered. The 7 runtest setups with NO analysis
-script (accdisk, areablob, mhdbalsaravortex, mhdloopshear, mri, planet,
-planetcollision) have nothing to test yet.
+- **own modules**: **mhdsheartest** (`test_mhdsheartest.py`: all five cases on a
+  run that follows the exact solution at q = 1.2, Omega = 0.8, plus independent
+  checks of those solutions: Hill orbits, potential vorticity, div B) and
+  **powerlawring** (`test_powerlawring.py`: formula checks, and field mode 5, the
+  uniform-field winding, end to end with its PASS/FAIL check).
+
+Every analysis with a CLI is now covered. The 6 runtest setups with NO analysis
+script (accdisk, areablob, mhdbalsaravortex, mri, planet, planetcollision) have
+nothing to test yet.
 
 ## Adding a test
 

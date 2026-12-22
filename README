@@ -124,7 +124,8 @@ List of available simulations:
     orzag         [A]  Orszag-Tang vortex (2-D / 3-D).
     mhdrotor      [A]  Balsara-Spicer MHD rotor.
     mhdloop       [A]  Field-loop advection (Gardiner & Stone).
-    mhdloopshear       Sheared field-loop advection variant.
+    mhdsheartest  [A]  Shearing-box (sliding patch) tests: field loop through the shearing
+                       boundary, steady shear flow, epicycle, hydro/MHD shearing waves (-a case).
     mhdcollapse   [A]  Magnetized rotating-cloud collapse (Wissing & Shen).
     mhddivtest    [A]  Hyperbolic divergence-cleaning test (Tricco & Price).
     mhdisowave    [A]  Isolated longitudinal MHD/sound pulse (Iwasaki).

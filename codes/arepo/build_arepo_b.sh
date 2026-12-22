@@ -15,7 +15,7 @@
 #   wired in this Config): accdisk, coldkeplerian, planet, planetcollision (need
 #   sinks / central potential), zeldovich (comoving with periodic self-gravity).
 #   MHD tests ARE supported (orzag, alfven, currentsheet, mhdrotor, mhdloop,
-#   mhdloopshear, mhdisowave, mhddivtest, mhdbalsaravortex, abcflow, ponomarenko,
+#   mhdsheartest, mhdisowave, mhddivtest, mhdbalsaravortex, abcflow, ponomarenko,
 #   mhdcollapse). Confirm the exclusion list before gating those.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

@@ -72,7 +72,7 @@ SETUPS = [
     'sedov',
     'shocktube',
     'mhdloop',
-    'mhdloopshear',
+    'mhdsheartest',
     'alfven',
     'cosmowave',
     'taylorgreen',
